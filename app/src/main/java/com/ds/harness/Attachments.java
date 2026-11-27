@@ -23,7 +23,10 @@ import java.util.zip.ZipInputStream;
 /**
  * 把用户选中的文件读成纯文本。
  *
- * 支持：txt / md / 代码 / csv / json、docx、xlsx、pptx、pdf（尽力提取）。
+ * 支持：txt / md / 代码 / csv / json、docx、xlsx、pptx、pdf。
+ * PDF 采用自写提取器：逐对象解压 → 读取每个字体的 ToUnicode CMap（含 bfrange 数组） →
+ * 在内容流里跟踪 Tf 切字体解码；全篇判定为乱码时返回空，由上层提示用户，
+ * 而不是把乱码发给模型。扫描件（图片型 PDF）无文本层，读不出。
  * 所有读取都有字节上限，避免大文件把 WebView 撑爆。
  */
 final class Attachments {

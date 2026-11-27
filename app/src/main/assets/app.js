@@ -1,5 +1,7 @@
 /* =========================================================
-   DS Harness 2.2 —— 前端逻辑
+   DS Harness 2.3 —— 前端逻辑
+   要点：会话级模型/上下文（sessCfg）、智能联网（function calling 工具循环）、
+        附件回看/预览、左右滑动抽屉、PDF 等文件正文展示。
    ========================================================= */
 (function () {
   'use strict';
@@ -29,7 +31,7 @@
   var speakingId = null;
   var sessForMenu = null;
   var toastTimer = null;
-  var BUILD = 'b1127-2450';
+  var BUILD = 'b1127-2510';
   // 模型不支持 function calling 时自动退回旧的固定检索流程
   var toolOk = true;
 
@@ -609,9 +611,9 @@
   }
 
   function thinkTitle(m, streaming) {
-    if (streaming && (!m.content || m.thinking)) return '正在深度思考…';
+    if (streaming && (!m.content || m.thinking)) return '正在思考…';
     var sec = m.thinkMs ? '（用时 ' + m.thinkMs + ' 秒）' : '';
-    return '已深度思考' + sec;
+    return '思考过程' + sec;
   }
   function sourcesHtml(m) {
     var open = !!m.__srcOpen;
@@ -1253,7 +1255,7 @@
         toast(net ? '网络错误' : '请求失败', true);
         var hadImg = lastUser && lastUser.imgs && lastUser.imgs.length;
         if (hadImg && /400|415|image|vision|unsupported|不支持|invalid/i.test(msg)) {
-          ai.err += '\n\n（当前模型可能不支持图片输入：可在设置里填写「图片识别模型」，或关闭深度思考后再发）';
+          ai.err += '\n\n（当前模型可能不支持图片输入：可在设置里填写「图片识别模型」，或在会话设置里换成对话模型后再发）';
         }
       }
     } finally {

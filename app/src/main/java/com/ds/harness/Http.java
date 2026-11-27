@@ -19,9 +19,11 @@ import java.util.zip.GZIPInputStream;
 /**
  * 供 JS 调用的原生 HTTP（绕开 WebView 的 file:// 跨域限制）。
  *
- * 比系统 HttpURLConnection 默认行为多做两件事，搜索引擎很依赖：
+ * 比系统 HttpURLConnection 默认行为多做三件事，搜索引擎很依赖：
  *   · 自己维护 Cookie（MUID / SRCHD 等），第二次请求才不会被判定为机器人
  *   · 手动跟随 302（www.bing.com -> cn.bing.com 这类跳转要保留 Cookie 与查询参数）
+ *   · 解 gzip / deflate，并按 HTTP 头或 meta 猜字符集（国内站点常见 GBK）
+ * 2.3 起还会带上 JS 传的 Referer / Accept-Language，用于抓网页正文（百度百科等会拦裸请求）。
  */
 final class Http {
 

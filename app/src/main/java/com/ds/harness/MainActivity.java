@@ -63,12 +63,14 @@ import java.util.concurrent.Executors;
 /**
  * DS Harness —— WebView 外壳 + 原生能力桥。
  *
- * 与旧版相比：
- *   · 语音输入：系统 SpeechRecognizer，实时回传中间结果；不可用时回退到系统识别对话框
- *   · 联网检索：原生 HTTP（绕过 CORS），由 JS 做搜索与正文抽取
+ * 当前（2.3）分工：
+ *   · 对话 / 联网检索：全部在 JS 完成；检索通过 function calling 工具循环，
+ *     原生只提供 httpStream（SSE）与 httpFetch（抓网页）
  *   · 文件：图片（多选/压缩）+ txt/md/csv/json/docx/xlsx/pptx/pdf
  *   · 朗读：系统 TTS
  *   · 导出：写入「下载/DSHarness」
+ *   · 语音：接口仍在（startVoice 等），但 2.3 起前端已移除入口；
+ *     仅作为备用保留，不要当成现有功能
  */
 public class MainActivity extends Activity {
 
@@ -210,7 +212,7 @@ public class MainActivity extends Activity {
             });
         }
 
-        /* ---- 语音 ---- */
+        /* ---- 语音（2.3 起前端无入口，仅保留接口备用） ---- */
 
         @JavascriptInterface
         public void startVoice() {
@@ -720,7 +722,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /* ================= 语音识别 ================= */
+    /* ================= 语音识别（保留接口，前端已不再调用） ================= */
 
     private boolean hasAudioPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;

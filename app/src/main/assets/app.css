@@ -129,6 +129,7 @@ a{color:var(--brand);text-decoration:none}
   overflow-wrap:anywhere;
 }
 .msg.user .bubble .filetag{
+  /* 旧版附件标签，2.3 起改用 .ufile（可点击预览）；保留以防历史 DOM */
   display:block;font-size:12px;color:var(--text2);margin-top:6px;
   padding-top:6px;border-top:1px dashed rgba(120,130,150,.32);
 }
@@ -400,7 +401,7 @@ html[data-theme="dark"] .md pre{background:#101010;border-color:#2a2a2a}
 .ask-actions{display:flex;gap:8px;margin-top:16px}
 .ask-actions .btn{flex:1}
 
-/* 语音 */
+/* 语音浮层：2.3 起界面已移除，样式保留仅为兼容旧版 DOM（可安全删除） */
 .voice{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.42);display:none;
   align-items:flex-end;justify-content:center}
 .voice.on{display:flex}

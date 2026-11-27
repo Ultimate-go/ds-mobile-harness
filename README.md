@@ -1,24 +1,11 @@
-# DS Mobile Harness
+# DS Mobile Harness 2.2（构建 b1127-2145）
 
-一个跑在 Android 上的 **DeepSeek API 客户端 + 本地 Agent 框架（Harness）**。
+一个跑在 Android 上的 **DeepSeek API 客户端**（WebView + 原生桥）。
+界面与交互参照 DeepSeek 官方免费版 App：欢迎页、深度思考、联网搜索、语音输入、文件上传、浅色/深色主题。
 
-不是简单的聊天套壳——它在模型外面加了一层「工具 + 文件管道」，让模型能自己检索本地文档，从而绕开 API 的上下文长度限制。
-
----
-
-## 核心思路
-
-```mermaid
-flowchart LR
-    A[你提问] --> B[模型判断是否需要资料]
-    B -->|需要| C[调用 search_docs]
-    C --> D[本地 IndexedDB 检索<br/>返回最相关段落]
-    D --> E[模型读这几段]
-    E --> B
-    B -->|够了| F[回答]
-```
-
-**文档不常驻上下文，用的时候才检索进来**，所以导入 10 MB 文档也不会撑爆 token。
+> 非官方客户端。只连接你自己填写的 API，密钥与历史仅保存在本机。
+>
+> 注意：在 VS Code / 浏览器里直接打开 `index.html` 只能看界面，**联网、语音、文件选择依赖安卓原生桥，必须安装 APK**。设置里的「联网自检」会逐个显示各搜索引擎的 HTTP 状态与解析条数，可用于定位搜索失败原因。
 
 ---
 
@@ -26,130 +13,127 @@ flowchart LR
 
 | 模块 | 说明 |
 |---|---|
-| 纯聊天 | 无预置提示词，可选填系统提示词 |
-| 多会话 | 新建 / 切换 / 重命名 / 删除，本地持久化 |
-| 文档库 | 导入 txt / md / docx（≤10MB）→ 自动切片 → 存 IndexedDB |
-| 工具调用 | `list_docs` / `search_docs` / `read_chunk` / `calc` |
-| 执行轨迹 | 界面显示每次工具调用的参数与结果摘要 |
-| 上下文可视化 | 消息条数、token 估算、逐条删除 |
-| 图片 | 原生选择器 + 压缩后以 OpenAI 多模态格式发送 |
-| 余额查询 | 调用 `GET /user/balance` |
-| 模型自定义 | 支持手填 model id，或一键拉取 `/models` 列表 |
-| UI | 蓝黑配色 + DeepSeek 蓝，含背景光晕、消息入场、脉冲按钮等动效 |
+| 流式对话 | SSE 流式输出，Markdown / 表格 / 代码块（带复制）、引用角标 |
+| 深度思考 | 一键切换思考模型；流式展示思考过程，结束后折叠为「已深度思考（用时 N 秒）」；发图片时自动改用对话/图片模型，失败会再自动重试 |
+| 联网搜索 | 必应 RSS 优先，并**并行**请求必应 / 百度 / 搜狗 / 360，**合并去重**后按相关度排序，默认取 8 条（可调 4/8/12）；抓取前 8 篇正文；资料直接注入当前用户消息，避免模型声称“没有联网权限”；可选 Tavily / Serper / Bing API |
+| 语音输入 | 系统 `SpeechRecognizer`，实时回传中间结果与音量；无识别服务时自动回退系统识别对话框 |
+| 文件 | 图片（多选、压缩到 1280px）；txt / md / csv / json / 代码、docx、xlsx、pptx、pdf（尽力提取）。单文件正文上限 6 万字 |
+| 朗读 | 系统 TTS（需要中文语音包） |
+| 会话 | 按今天 / 昨天 / 7 天内 / 更早分组，重命名、删除、导出 JSON（保存到「下载/DSHarness」） |
+| 主题 | 跟随系统 / 浅色 / 深色，状态栏同步切换 |
+| 设置 | API Key、Base URL、对话模型、思考模型、图片识别模型、拉取模型列表、查询余额、上下文条数、温度、系统提示词 |
+
+### 与官方 App 的差异
+
+- 联网搜索是**客户端抓取 + 摘要**，不是官方服务；搜索结果可能受反爬影响，可改用搜索 API。
+- 图片理解取决于你使用的模型是否支持 vision 输入。
+- PDF 文本提取是尽力而为：扫描件、复杂 CID 字体的 PDF 可能提取失败，建议转成 txt/docx。
+- 语音识别与 TTS 依赖手机系统服务。
 
 ---
 
-## 环境要求
+## 构建
 
-| 组件 | 版本 |
-|---|---|
-| JDK | 17 或以上（本项目在 21 上验证） |
-| Android SDK | platform 35 + build-tools 34.0.0 |
-| Gradle | 8.9 |
-| AGP | 8.5.2 |
+### 方式 A：不依赖 Gradle（本机已验证，推荐）
 
-### 构建
+只需要 JDK 11、Android SDK（platform 35 + build-tools 34.0.0）。
 
-```bash
-# 1. 复制 local.properties 模板并填入你的 SDK 路径
-echo "sdk.dir=/path/to/Android/Sdk" > local.properties
-
-# 2. 构建 debug 包
-./gradlew assembleDebug
-# 或者用本地 gradle：
-gradle assembleDebug
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build_apk.ps1
+# 可选：-OutDir <目录>  构建完自动复制
 ```
 
-产物：`app/build/outputs/apk/debug/app-debug.apk`
+产物：`build_manual/DS-Harness.apk`
+
+脚本做的事：`aapt2 compile/link → javac(release 11) → d8 → 写入 classes.dex → zipalign → apksigner`。
+
+两个注意点：
+
+1. **安全软件拦截 aapt2/zipalign**：火绒会按 SDK 路径拦截这两个程序写文件。
+   项目 `tools/` 下已放副本（`aapt2.exe`、`zipalign.exe`），脚本优先使用它们。
+   换机器后若没被拦截，可自行删除副本并改用 SDK 里的版本。
+2. **路径含中文**：PowerShell 5.1 向原生程序传参时会出编码问题。
+   建议给项目建一个 ASCII 路径的目录联接再构建：
+
+```powershell
+cmd /c mklink /J C:\Users\Lenovo\dsh_build "C:\Users\Lenovo\Desktop\新建文件夹 (3)\ds-mobile-harness"
+cd C:\Users\Lenovo\dsh_build
+powershell -ExecutionPolicy Bypass -File tools\build_apk.ps1
+```
+
+3. d8 8.2 不能处理太新的 JDK 产物，脚本固定使用 JDK 11；可用 `DS_JAVA_HOME` 指定。
+
+### 方式 B：Gradle
+
+AGP 8.5.2 + Gradle 8.9 + JDK 17+：
+
+```bash
+./gradlew assembleDebug
+```
+
+签名使用 `app/keystore/debug.keystore`（口令 `android`，别名 `androiddebugkey`），可直接侧载。
 
 ---
 
 ## 目录结构
 
 ```
-.
-├── app/
-│   ├── build.gradle
-│   ├── keystore/debug.keystore      # 固定调试签名（密码 android）
-│   └── src/main/
-│       ├── AndroidManifest.xml
-│       ├── assets/index.html        # 整个前端（HTML+CSS+JS 单文件）
-│       ├── java/com/ds/harness/
-│       │   └── MainActivity.java    # WebView 壳 + 原生桥
-│       └── res/                     # 主题与图标
-├── build.gradle
-├── settings.gradle
-├── gradle.properties
-└── local.properties                 # 本机 SDK 路径（不入库）
-```
+app/src/main/
+├── AndroidManifest.xml
+├── assets/
+│   ├── index.html        # 页面结构（含 SVG 图标与鲸鱼标识）
+│   ├── app.css           # 主题与布局
+│   └── app.js            # 全部前端逻辑
+├── java/com/ds/harness/
+│   ├── MainActivity.java # WebView 外壳 + JS 桥（语音/TTS/HTTP/保存）
+│   ├── Attachments.java  # docx / xlsx / pptx / pdf / 文本解析
+│   └── Http.java         # 原生 HTTP（绕开 file:// 的跨域限制）
+└── res/                  # 图标与主题
 
-前端是**单文件** `assets/index.html`，全部逻辑都在里面，改 UI 只需动这一个文件。
+tools/
+├── build_apk.ps1         # 无 Gradle 构建脚本
+├── check_ui.py           # 前端静态自检（重复 id / 缺失元素 / 图标）
+├── aapt2.exe
+└── zipalign.exe
+```
 
 ---
 
-## 原生桥接接口
+## 原生桥接
 
-`MainActivity` 通过 `addJavascriptInterface` 暴露：
+`MainActivity.Bridge` 通过 `addJavascriptInterface(..., "AndroidNative")` 暴露：
 
 | 方法 | 作用 |
 |---|---|
-| `pickImage()` | 系统选图 → 解码压缩 → 回传 data URL |
-| `pickFile()` | 选文件 → 提取文本（txt/md/docx，限 4 万字） |
-| `pickDocument()` | 文档库导入 → 全文回传（≤10MB） |
-| `openUrl(url)` | 调系统浏览器 |
-| `copyText(text)` | 写剪贴板 |
+| `pickImages()` | 系统多选图片 → 压缩 → 回传 data URL |
+| `pickFiles()` | 多选文件 → 解析为文本（docx/xlsx/pptx/pdf/txt…） |
+| `startVoice()` / `stopVoice()` / `cancelVoice()` | 语音输入（首次会申请麦克风权限） |
+| `speak(text)` / `stopSpeak()` | 系统 TTS 朗读 |
+| `httpStream(id, url, headers, body)` / `cancelStream(id)` | 原生 SSE 流式对话（避开 WebView 跨域）；回调 `__streamChunk` / `__streamEnd` / `__streamError` |
+| `httpFetch(id, url, optsJson)` | 原生 GET/POST，供联网搜索、模型列表、余额使用 |
+| `saveText(name, text)` | 写入「下载/DSHarness」 |
+| `openUrl(url)` | 外部浏览器 |
+| `copyText(text)` | 剪贴板 |
+| `setTheme("dark"\|"light")` | 同步状态栏与导航栏 |
 
-JS 侧回调：`window.__pickResult(obj)`、`window.__docResult(obj)`
+JS 回调：`__pickResult`、`__pickDone`、`__http`、`__streamChunk`、`__streamEnd`、`__streamError`、`__voice`、`__tts`、`__saved`、`__back`、`__toastJs`。
 
 ---
 
-## 已知问题
-
-### ⚠️ 安全软件会拦截 aapt2（已定位并解决）
-
-**症状**：构建报错
-
-```
-AAPT: ...\stable_resource_ids_file\...\stableIds.txt: error: failed to open: 数据无效 (13)
-AAPT: ic_launcher.png: error: file failed to compile
-```
-
-**实测结论**（火绒 5.x）
-
-| 条件 | 结果 |
-|---|---|
-| `build-tools/34.0.0/aapt2.exe` 原地运行 | ❌ 无法创建任何文件 |
-| 同目录改名 `aapt2x.exe` | ❌ 仍失败（按路径拦截） |
-| 整个 build-tools 目录加入信任区 | ❌ 未生效 |
-| 把 aapt2 复制到**已信任的项目目录**内 | ✅ 正常 |
-
-**原因**：HIPS 按 **SDK build-tools 路径** 拦截 `aapt2.exe` 的写文件行为，与文件名/内容无关。
-
-**解决办法**（本项目已内置）：把 aapt2 副本放进项目 `tools/`，并指向它。
+## 自检
 
 ```powershell
-$b = "C:\path\to\sdk\build-tools\34.0.0"
-New-Item -ItemType Directory -Path ".\tools" -Force | Out-Null
-Copy-Item "$b\aapt2.exe" ".\tools\aapt2.exe" -Force
+python tools\check_ui.py        # 前端 id/图标/版本一致性
 ```
 
-```properties
-# gradle.properties
-android.aapt2FromMavenOverride=<项目绝对路径>/tools/aapt2.exe
-```
+Android 端建议手动验证：
 
-> ⚠️ **关键坑**：`gradle.properties` 按 ISO-8859-1 解析，**路径含中文必须写成 `\uXXXX` 转义**，
-> 否则会报 `Specified AAPT2 executable does not exist` 且路径显示为乱码。
->
-> 生成转义串：
-> ```powershell
-> $p = "C:/Users/you/我的项目/tools/aapt2.exe"
-> -join ($p.ToCharArray() | % { if([int]$_ -gt 127){ '\u' + ([int]$_).ToString('x4') } else { $_ } })
-> ```
-
-> 别人 clone 后：如果没被安全软件拦截，**直接删除这一行**即可。
-
-
+1. 设置里填 Key → 发一条消息，看到流式输出与 token 用量。
+2. 打开「深度思考」→ 出现思考卡片与用时。
+3. 打开「联网搜索」→ 出现「已阅读 N 个网页」，正文里有 `[citation:N]` 角标。
+4. 点麦克风 → 授权后说话，文字进入输入框。
+5. 附件 → 选一张图片和一个 docx，发送后确认模型读到了内容。
+6. 长按/⋯ 重命名、删除会话；导出 JSON 到下载目录。
 
 ---
 
@@ -157,16 +141,23 @@ android.aapt2FromMavenOverride=<项目绝对路径>/tools/aapt2.exe
 
 | 版本 | 内容 |
 |---|---|
-| 1.3 | UI 全面重做：蓝黑配色、背景光晕动效、气泡渐变、脉冲按钮、鲸鱼空状态、快捷提问 |
-| 1.2 | 修复图片未发送（`buildApiMessages` 丢失多模态分支） |
-| 1.1 | 模型可自定义 + 拉取 `/models` + 回显真实 model 字段 |
-| 1.0 | 首个版本：文档库 + 4 个工具 + Agent 循环 |
+| **2.2** | 当前构建 b1127-2145：官方风格界面；图片自动走对话/图片模型并失败回退；联网搜索多引擎合并（必应 RSS / 百度 / 搜狗 / 360 / Jina / Mojeek），默认 8 条（4/8/12），并行抓正文；检索结果注入当前用户消息并强制引用；模型声称“没有联网权限”时自动换对话模型重试；原生 HTTP 支持 Cookie 与手动 302；新增「联网自检」与浏览器预览提示 |
+| **2.1** | 全新界面（参照官方 App）；深度思考 / 联网搜索 / 语音输入 / 文件上传 / 朗读 / 深浅主题；移除旧文档库与全部演示数据 |
+| 1.8 | 开屏换成 AI 生成立绘 |
+| 1.7 | 开屏支持外部图片 |
+| 1.6 | 开屏改为 Q 版鲸鱼娘 SVG |
+| 1.5 | 每个会话独立参数 |
+| 1.4 | 开屏动画、思考模式、上下文预算、定价标注 |
+| 1.3 | UI 重做：蓝黑配色、背景光晕、脉冲按钮 |
+| 1.2 | 修复图片未发送 |
+| 1.1 | 模型可自定义 + 拉取 `/models` |
+| 1.0 | 文档库 + 4 个工具 + Agent 循环 |
 
 ---
 
 ## 说明
 
-- API Key 仅保存在设备本地（localStorage），不上传任何第三方服务器
-- 对话历史存 WebView localStorage，卸载即丢失
-- 文档存 IndexedDB（`ds_harness`），仅本机
-- 本项目使用 debug 签名，仅供个人侧载使用
+- API Key 只存在 WebView 的 localStorage，不会上传任何第三方服务器。
+- 会话历史存 localStorage；图片原图存 IndexedDB（`ds_harness_v2`）。
+- 卸载应用即清空全部本地数据。
+- 本项目使用 debug 签名，仅供个人侧载。

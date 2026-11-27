@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -17,6 +18,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -29,6 +31,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -37,6 +40,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -85,6 +89,8 @@ public class MainActivity extends Activity {
     private boolean voiceActive = false;
     private boolean startVoiceAfterPermission = false;
     private boolean voiceFinalSent = false;
+    private boolean voiceCancelled = false;
+    private boolean voiceDialogTried = false;
 
     private TextToSpeech tts;
     private boolean ttsReady = false;
@@ -428,6 +434,56 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void toastMsg(final String m) { toast(m); }
+
+        @JavascriptInterface
+        public void showKeyboard() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        if (web == null) return;
+                        web.requestFocus();
+                        InputMethodManager imm = (InputMethodManager)
+                                getSystemService(INPUT_METHOD_SERVICE);
+                        if (imm != null) imm.showSoftInput(web, InputMethodManager.SHOW_IMPLICIT);
+                    } catch (Throwable ignored) {}
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void voiceDiag() {
+            pool.execute(new Runnable() {
+                @Override public void run() {
+                    JSONObject o = new JSONObject();
+                    try {
+                        o.put("available", SpeechRecognizer.isRecognitionAvailable(MainActivity.this));
+                        JSONArray arr = new JSONArray();
+                        Intent q = new Intent("android.speech.RecognitionService");
+                        List<ResolveInfo> list = getPackageManager().queryIntentServices(q, 0);
+                        if (list != null) {
+                            for (ResolveInfo ri : list) {
+                                if (ri.serviceInfo == null) continue;
+                                arr.put(ri.serviceInfo.packageName + "/" + ri.serviceInfo.name);
+                            }
+                        }
+                        o.put("services", arr);
+                        Intent r = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                        r.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                        o.put("intentResolves", r.resolveActivity(getPackageManager()) != null);
+                        String def = null;
+                        try {
+                            def = Settings.Secure.getString(getContentResolver(),
+                                    "voice_recognition_service");
+                        } catch (Throwable ignored) {}
+                        o.put("defaultService", def == null ? "" : def);
+                    } catch (Throwable t) {
+                        try { o.put("error", t.toString()); } catch (Throwable ignored) {}
+                    }
+                    js("window.__voiceDiag&&window.__voiceDiag(" + o.toString() + ");");
+                }
+            });
+        }
     }
 
     /* ================= 选择文件 ================= */
@@ -685,21 +741,8 @@ public class MainActivity extends Activity {
     }
 
     private void startVoiceInternal() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            // 没有内置识别服务 -> 交给系统识别对话框（很多国产 ROM 都实现了）
-            try {
-                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
-                i.putExtra(RecognizerIntent.EXTRA_PROMPT, "请说话…");
-                startActivityForResult(i, REQ_VOICE_DIALOG);
-                voiceEvent("dialog", "", 0);
-            } catch (Throwable t) {
-                voiceEvent("error", "当前设备没有可用的语音识别服务", -3);
-            }
-            return;
-        }
-
+        voiceCancelled = false;
+        voiceDialogTried = false;
         try {
             if (sr == null) {
                 sr = SpeechRecognizer.createSpeechRecognizer(this);
@@ -708,23 +751,48 @@ public class MainActivity extends Activity {
             voiceActive = true;
             voiceFinalSent = false;
 
-            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
-            i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-            i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
-            i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
-            i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
+            Intent i = buildRecognizeIntent();
             sr.startListening(i);
             voiceEvent("start", "", 0);
         } catch (Throwable t) {
             voiceActive = false;
-            voiceEvent("error", "语音识别启动失败", -4);
+            startVoiceDialog();
+        }
+    }
+
+    private Intent buildRecognizeIntent() {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
+        i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
+        return i;
+    }
+
+    /** 没有内置识别服务时，尝试打开系统/厂商的识别对话框。 */
+    private void startVoiceDialog() {
+        if (voiceDialogTried) {
+            voiceEvent("error", "本机没有语音识别服务，已打开键盘：可用输入法的麦克风", -3);
+            return;
+        }
+        voiceDialogTried = true;
+        try {
+            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
+            i.putExtra(RecognizerIntent.EXTRA_PROMPT, "请说话…");
+            startActivityForResult(i, REQ_VOICE_DIALOG);
+            voiceEvent("dialog", "", 0);
+        } catch (Throwable t) {
+            voiceEvent("error", "本机没有语音识别服务，已打开键盘：可用输入法的麦克风", -3);
         }
     }
 
     private void stopVoiceHard() {
+        voiceCancelled = true;
         voiceActive = false;
         if (sr != null) {
             try { sr.cancel(); } catch (Throwable ignored) {}
@@ -752,6 +820,16 @@ public class MainActivity extends Activity {
         @Override public void onError(int error) {
             voiceActive = false;
             if (voiceFinalSent) return;
+            // 识别服务缺失/网络失败：自动尝试系统识别对话框（取消时不再弹）
+            if (!voiceCancelled && !voiceDialogTried &&
+                    (error == SpeechRecognizer.ERROR_CLIENT
+                            || error == SpeechRecognizer.ERROR_NETWORK
+                            || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT
+                            || error == SpeechRecognizer.ERROR_AUDIO
+                            || error == SpeechRecognizer.ERROR_SERVER)) {
+                startVoiceDialog();
+                return;
+            }
             String msg;
             switch (error) {
                 case SpeechRecognizer.ERROR_NO_MATCH: msg = "没有听清，请再说一次"; break;

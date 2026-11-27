@@ -449,3 +449,28 @@ html[data-theme="dark"] .previewbar{background:#2b2416;color:#e4c98d;border-colo
   #drawer{max-width:320px}
 }
 
+
+/* ===== 用户消息：附件预览 / 复制 ===== */
+.ufile{display:flex;align-items:center;gap:6px;max-width:100%;margin-top:6px;padding:7px 9px;
+  border:1px solid var(--line);background:var(--bg-soft);border-radius:10px;
+  font:inherit;font-size:12px;color:var(--text2);text-align:left}
+.ufile .ic{width:14px;height:14px;flex:0 0 auto}
+.ufile .ufn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ufile .ufc{flex:0 0 auto;font-size:10.5px;color:var(--text3)}
+.msg.user .thumbs img{cursor:zoom-in}
+.uacts{display:flex;justify-content:flex-end;margin-top:2px}
+.uacts .act{font-size:11px;color:var(--text3)}
+
+/* 图片全屏预览 */
+.lightbox{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.92);
+  display:none;align-items:center;justify-content:center;padding:14px}
+.lightbox.on{display:flex}
+.lightbox img{max-width:100%;max-height:100%;border-radius:8px}
+.lb-close{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;
+  border:0;background:rgba(255,255,255,.18);color:#fff;font-size:15px}
+
+/* 文件正文预览 */
+.doc-meta{font-size:11px;color:var(--text3);margin:6px 0 0}
+.doc-pre{white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Consolas,monospace;
+  font-size:12px;line-height:1.65;max-height:54vh;overflow:auto;background:var(--bg-soft);
+  border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}

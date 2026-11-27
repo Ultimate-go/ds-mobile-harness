@@ -30,8 +30,8 @@ def main():
         problems.append("JS 引用了不存在的 id: " + ", ".join(missing))
     if bad_icons:
         problems.append("引用了未定义的图标: " + ", ".join(bad_icons))
-    if 'v2.2' not in html and '2.2' not in html:
-        problems.append("界面未标注 2.2 版本")
+    if "v2.3" not in html and "2.3" not in html:
+        problems.append("界面未标注 2.3 版本")
 
     print("ids:", len(ids), "symbols:", len(symbols), "js selectors:", len(used))
     if problems:

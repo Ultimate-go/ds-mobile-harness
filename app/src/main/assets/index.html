@@ -72,7 +72,7 @@
     <button class="drawer-item" id="btnSettingsRow">
       <svg class="ic"><use href="#i-settings"/></svg><span>设置</span>
     </button>
-    <div class="drawer-ver" id="drawerVer">DS Harness 2.2 · 非官方客户端</div>
+    <div class="drawer-ver" id="drawerVer">DS Harness 2.3 · 非官方客户端</div>
   </div>
 </aside>
 
@@ -87,7 +87,7 @@
     <button class="iconbtn" id="btnNew" aria-label="新建对话"><svg class="ic"><use href="#i-plus"/></svg></button>
   </header>
 
-  <div class="previewbar" id="previewBar">浏览器预览模式：联网搜索、语音、文件选择需要安卓原生桥，<b>请安装 APK 在手机上测试</b>。</div>
+  <div class="previewbar" id="previewBar">浏览器预览模式：联网搜索、文件选择需要安卓原生桥，<b>请安装 APK 在手机上测试</b>。</div>
 
   <section id="home">
     <div class="home-inner">
@@ -130,10 +130,8 @@
       </div>
       <div class="toolbar">
         <button class="tbtn" id="btnAttach" aria-label="上传文件"><svg class="ic"><use href="#i-attach"/></svg></button>
-        <button class="pill" id="tglThink"><svg class="ic"><use href="#i-brain"/></svg><span>深度思考</span></button>
         <button class="pill" id="tglWeb"><svg class="ic"><use href="#i-globe"/></svg><span>联网搜索</span></button>
         <div class="grow"></div>
-        <button class="tbtn" id="btnMic" aria-label="语音输入"><svg class="ic"><use href="#i-mic"/></svg></button>
         <button class="sendbtn" id="btnSend" aria-label="发送"><svg class="ic"><use href="#i-send"/></svg></button>
       </div>
     </div>
@@ -177,10 +175,7 @@
     </div>
     <div class="field"><label>对话模型</label>
       <input id="fChatModel" placeholder="deepseek-flash" spellcheck="false">
-    </div>
-    <div class="field"><label>深度思考模型</label>
-      <input id="fThinkModel" placeholder="deepseek-v4-pro" spellcheck="false">
-      <div class="hint">点开「深度思考」时使用该模型。</div>
+      <div class="hint">默认模型；单个对话可在「会话设置」里单独指定（比如换成 deepseek-v4-pro 让它先思考）。</div>
     </div>
     <div class="field"><label>图片识别模型</label>
       <input id="fVisionModel" placeholder="留空 = 使用对话模型" spellcheck="false">
@@ -216,6 +211,10 @@
         <option value="12">12 个</option>
       </select>
     </div>
+    <div class="field"><label>智能联网</label>
+      <label class="switchrow"><input type="checkbox" id="fSmart"><span>由模型自己决定要不要搜、搜什么、看哪些网页（关闭则用固定流程）</span></label>
+      <div class="hint">开启后「参考网页数」只作为上限参考，具体条数和是否读正文由模型决定；需要对话模型支持 function calling。</div>
+    </div>
     <div class="row" style="margin-top:6px">
       <button class="btn" id="btnDiag">联网自检</button>
       <button class="btn" id="btnDiagCopy">复制结果</button>
@@ -250,7 +249,7 @@
       <button class="btn" id="btnExport">导出全部会话</button>
       <button class="btn danger" id="btnClearAll">清空所有会话</button>
     </div>
-    <div class="about" id="aboutVer">v2.2 · 会话与密钥只保存在本机<br>非官方客户端，仅用于连接你自己的 API</div>
+    <div class="about" id="aboutVer">v2.3 · 会话与密钥只保存在本机<br>非官方客户端，仅用于连接你自己的 API</div>
 
     <div class="sheet-actions">
       <button class="btn pri block" id="btnSaveCfg">保存设置</button>
@@ -260,8 +259,32 @@
 
 <!-- ===== 会话操作 ===== -->
 <div class="sheet" id="sheetSess">
-  <div class="sheet-body">
+  <div class="sheet-body tall">
     <div class="sheet-head"><h3 id="sessTitle">会话</h3><button class="closebtn" data-close="sheetSess"><svg class="ic"><use href="#i-close"/></svg></button></div>
+
+    <div class="sect">本对话设置</div>
+    <div class="field"><label>模型</label>
+      <input id="sessModel" placeholder="留空 = 跟随全局" spellcheck="false">
+      <div class="hint">填 deepseek-v4-pro 这类推理模型，这个对话就会先思考再回答。</div>
+    </div>
+    <div class="field"><label>上下文</label>
+      <select id="sessCtx">
+        <option value="">跟随全局</option>
+        <option value="0">全部条数</option>
+        <option value="10">最近 10 条</option>
+        <option value="20">最近 20 条</option>
+        <option value="40">最近 40 条</option>
+      </select>
+    </div>
+    <div class="field"><label>系统提示词</label>
+      <textarea id="sessSys" rows="2" placeholder="留空 = 跟随全局"></textarea>
+    </div>
+    <div class="row" style="margin-top:2px">
+      <button class="btn pri" id="btnSessCfgSave">保存本对话设置</button>
+      <button class="btn" id="btnSessCfgReset">恢复跟随全局</button>
+    </div>
+
+    <div class="sect">操作</div>
     <button class="pickrow" id="btnRenameSess">
       <span class="pickico"><svg class="ic"><use href="#i-edit"/></svg></span>
       <span class="picktxt"><b>重命名</b></span>
@@ -286,18 +309,16 @@
   </div>
 </div>
 
-<!-- ===== 语音浮层 ===== -->
-<div class="voice" id="voice">
-  <div class="voice-panel">
-    <div class="voice-title" id="voiceTitle">正在聆听…</div>
-    <div class="wave" id="wave">
-      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-    </div>
-    <div class="voice-text" id="voiceText">请说出你的问题</div>
-    <div class="voice-actions">
-      <button class="vbtn" id="voiceCancel">取消</button>
-      <button class="vbtn pri" id="voiceDone">完成</button>
-    </div>
+<!-- ===== 图片预览 ===== -->
+<div class="lightbox" id="lightbox"><img id="lightboxImg" alt="图片预览"><button class="lb-close" id="lbClose">✕</button></div>
+
+<!-- ===== 文件预览 ===== -->
+<div class="sheet" id="sheetDoc">
+  <div class="sheet-body tall">
+    <div class="sheet-head"><h3 id="docTitle">文件</h3><button class="closebtn" data-close="sheetDoc"><svg class="ic"><use href="#i-close"/></svg></button></div>
+    <div class="doc-meta" id="docMeta"></div>
+    <pre class="doc-pre" id="docBody"></pre>
+    <div class="sheet-actions"><button class="btn pri block" id="btnDocCopy">复制全文</button></div>
   </div>
 </div>
 

@@ -1,0 +1,30 @@
+# Build outputs
+/build
+/app/build
+/captures
+
+# Gradle
+.gradle/
+gradle-app.setting
+!gradle-wrapper.jar
+
+# Local config (contains machine-specific SDK path)
+/local.properties
+
+# IDE
+/.idea/
+*.iml
+*.hprof
+
+# OS
+.DS_Store
+Thumbs.db
+
+# APK 产物（dist 下的除外）
+*.apk
+*.aab
+*.ap_
+!dist/*.apk
+
+# tools 下的大体积二进制（按 README 自行复制）
+/tools/*.exe

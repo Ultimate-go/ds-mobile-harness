@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -80,8 +81,9 @@ final class Attachments {
                 byte[] data = readAll(cr, uri, MAX_PDF);
                 if (data == null || data.length == 0) { r.error = "PDF 读取失败"; return r; }
                 text = pdfText(data);
+                if (text != null) text = finalizePdfText(text);
                 if (text == null || text.trim().length() < 8) {
-                    r.error = "这个 PDF 没有可提取的文字（可能是扫描件），请截屏或转成 txt";
+                    r.error = "这个 PDF 读不出文字（扫描件或字体缺少 Unicode 映射）。可先用 Word 另存为 txt 再上传";
                     return r;
                 }
             } else if (isZip) {
@@ -403,45 +405,126 @@ final class Attachments {
         return sb.toString();
     }
 
-    /* ================= PDF（尽力提取） ================= */
+    /* ================= PDF（提取文本层，支持 ToUnicode / Identity-H） ================= */
+
+    private static final Charset LATIN1 = Charset.forName("ISO-8859-1");
+
+    private static final class PdfFont {
+        final Map<String, String> cmap = new HashMap<>();
+        int chunk = 1;          // 1 或 2 字节编码
+        boolean mapped = false; // 是否有可用的 ToUnicode 映射
+    }
 
     private static String pdfText(byte[] data) {
-        String raw = new String(data, Charset.forName("ISO-8859-1"));
-        Map<String, String> cmap = new HashMap<String, String>();
-        StringBuilder pages = new StringBuilder();
+        String raw = new String(data, LATIN1);
 
-        int idx = 0;
-        int seen = 0;
-        long inflatedChars = 0;
-        while (true) {
-            int s = raw.indexOf("stream", idx);
-            if (s < 0) break;
-            if (++seen > 800) break;
-            int b = s + 6;
-            if (b < raw.length() && raw.charAt(b) == '\r') b++;
-            if (b < raw.length() && raw.charAt(b) == '\n') b++;
-            int e = raw.indexOf("endstream", b);
-            if (e < 0) break;
+        // 1. 扫出所有 "N G obj ... endobj"
+        Map<Integer, String> objs = new HashMap<>();
+        Matcher mo = Pattern.compile("(\\d+)\\s+\\d+\\s+obj\\b").matcher(raw);
+        int guard = 0;
+        while (mo.find() && guard++ < 4000) {
+            int num;
+            try {
+                num = Integer.parseInt(mo.group(1));
+            } catch (Exception e) {
+                continue;
+            }
+            int end = raw.indexOf("endobj", mo.end());
+            if (end < 0) end = Math.min(raw.length(), mo.end() + 300000);
+            objs.put(num, raw.substring(mo.end(), end));
+        }
 
-            byte[] seg = raw.substring(b, e).getBytes(Charset.forName("ISO-8859-1"));
-            String content = inflateToString(seg);
-            if (content != null) {
-                inflatedChars += content.length();
-                if (inflatedChars > 60000000L) break;
-                if (content.contains("beginbfchar") || content.contains("beginbfrange")) {
-                    parseCMap(content, cmap);
-                } else if (content.contains("BT")
-                        && (content.contains("Tj") || content.contains("TJ"))) {
-                    String txt = extractOps(content, cmap);
-                    if (txt.trim().length() > 0) {
-                        pages.append(txt).append('\n');
-                        if (pages.length() > 200000) break;
+        // 2. 字体对象：读出 ToUnicode 映射和编码字节宽度
+        Map<Integer, PdfFont> fonts = new HashMap<>();
+        Pattern typeFont = Pattern.compile("/Type\\s*/Font\\b");
+        Pattern toUni = Pattern.compile("/ToUnicode\\s+(\\d+)\\s+\\d+\\s+R");
+        for (Map.Entry<Integer, String> e : objs.entrySet()) {
+            String body = e.getValue();
+            if (body == null || !typeFont.matcher(body).find()) continue;
+            PdfFont f = new PdfFont();
+            Matcher mc = toUni.matcher(body);
+            if (mc.find()) {
+                try {
+                    String cm = streamOf(objs.get(Integer.parseInt(mc.group(1))));
+                    if (cm != null) {
+                        parseCMap(cm, f.cmap);
+                        f.mapped = !f.cmap.isEmpty();
                     }
+                } catch (Exception ignored) {
                 }
             }
-            idx = e + 9;
+            boolean oneByte = true;
+            for (String k : f.cmap.keySet()) {
+                if (k.length() > 2) {
+                    oneByte = false;
+                    break;
+                }
+            }
+            f.chunk = f.mapped ? (oneByte ? 1 : 2) : (body.contains("/Identity") ? 2 : 1);
+            fonts.put(e.getKey(), f);
         }
-        return pages.toString();
+
+        // 3. 资源字典里 /F1 12 0 R 的名字 -> 字体
+        Map<String, PdfFont> named = new HashMap<>();
+        Matcher mf = Pattern.compile("/Font\\s*<<(.*?)>>", Pattern.DOTALL).matcher(raw);
+        while (mf.find()) {
+            Matcher mp = Pattern.compile("/([A-Za-z0-9#_.+-]+)\\s+(\\d+)\\s+\\d+\\s+R")
+                    .matcher(mf.group(1));
+            while (mp.find()) {
+                try {
+                    PdfFont f = fonts.get(Integer.parseInt(mp.group(2)));
+                    if (f != null) named.put(mp.group(1), f);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        // 兜底：所有字体映射合并成一份
+        PdfFont merged = new PdfFont();
+        for (PdfFont f : fonts.values()) merged.cmap.putAll(f.cmap);
+        merged.mapped = !merged.cmap.isEmpty();
+        boolean one = true;
+        for (String k : merged.cmap.keySet()) {
+            if (k.length() > 2) {
+                one = false;
+                break;
+            }
+        }
+        merged.chunk = one ? 1 : 2;
+
+        // 4. 逐个内容流提取文字
+        StringBuilder out = new StringBuilder();
+        int pages = 0;
+        for (Map.Entry<Integer, String> e : objs.entrySet()) {
+            if (out.length() > 200000 || pages > 300) break;
+            String body = e.getValue();
+            if (body == null) continue;
+            if (body.contains("/Subtype") && body.contains("/Image")) continue;
+            String content = streamOf(body);
+            if (content == null || content.indexOf("BT") < 0) continue;
+            if (content.indexOf("Tj") < 0 && content.indexOf("TJ") < 0) continue;
+            String txt = cleanPdfText(extractOps(content, named, merged));
+            if (txt.length() > 0) {
+                out.append(txt.trim()).append("\n\n");
+                pages++;
+            }
+        }
+        return out.toString();
+    }
+
+    /** 取对象里的 stream 内容（FlateDecode 解压，失败则按原样返回） */
+    private static String streamOf(String body) {
+        if (body == null) return null;
+        int s = body.indexOf("stream");
+        if (s < 0) return null;
+        int b = s + 6;
+        if (b < body.length() && body.charAt(b) == '\r') b++;
+        if (b < body.length() && body.charAt(b) == '\n') b++;
+        int e = body.indexOf("endstream", b);
+        if (e < 0) return null;
+        byte[] seg = body.substring(b, e).getBytes(LATIN1);
+        String t = inflateToString(seg);
+        if (t == null) t = new String(seg, LATIN1);
+        return t;
     }
 
     private static String inflateToString(byte[] src) {
@@ -449,12 +532,12 @@ final class Attachments {
         byte[] out = inflate(src, false);
         if (out == null || out.length == 0) out = inflate(src, true);
         if (out == null || out.length == 0) return null;
-        if (out.length > 4 * 1024 * 1024) {
-            byte[] cut = new byte[4 * 1024 * 1024];
+        if (out.length > 8 * 1024 * 1024) {
+            byte[] cut = new byte[8 * 1024 * 1024];
             System.arraycopy(out, 0, cut, 0, cut.length);
             out = cut;
         }
-        return new String(out, Charset.forName("ISO-8859-1"));
+        return new String(out, LATIN1);
     }
 
     private static byte[] inflate(byte[] src, boolean nowrap) {
@@ -470,7 +553,7 @@ final class Attachments {
                 } else {
                     bos.write(buf, 0, n);
                 }
-                if (bos.size() > 4 * 1024 * 1024) break;
+                if (bos.size() > 8 * 1024 * 1024) break;
             }
         } catch (Throwable ignored) {
         } finally {
@@ -489,20 +572,40 @@ final class Attachments {
         Pattern br = Pattern.compile("beginbfrange(.*?)endbfrange", Pattern.DOTALL);
         m = br.matcher(content);
         while (m.find()) {
+            String seg = m.group(1);
+            // <lo> <hi> <dst>
             Matcher p = Pattern.compile(
-                    "<([0-9A-Fa-f]+)>\\s*<([0-9A-Fa-f]+)>\\s*<([0-9A-Fa-f]+)>").matcher(m.group(1));
+                    "<([0-9A-Fa-f]+)>\\s*<([0-9A-Fa-f]+)>\\s*<([0-9A-Fa-f]+)>").matcher(seg);
             while (p.find()) {
                 try {
                     int lo = Integer.parseInt(p.group(1), 16);
                     int hi = Integer.parseInt(p.group(2), 16);
                     int dst = Integer.parseInt(p.group(3), 16);
-                    if (hi < lo || hi - lo > 512) continue;
+                    if (hi < lo || hi - lo > 1024) continue;
                     int len = p.group(1).length();
                     for (int c = lo; c <= hi; c++) {
-                        String k = padHex(c, len);
-                        map.put(k.toUpperCase(), new String(Character.toChars(dst + (c - lo))));
+                        map.put(padHex(c, len).toUpperCase(),
+                                new String(Character.toChars(Math.min(0x10FFFF, dst + (c - lo)))));
                     }
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
+            }
+            // <lo> <hi> [ <d1> <d2> ... ]
+            Matcher pa = Pattern.compile(
+                    "<([0-9A-Fa-f]+)>\\s*<([0-9A-Fa-f]+)>\\s*\\[(.*?)\\]", Pattern.DOTALL)
+                    .matcher(seg);
+            while (pa.find()) {
+                try {
+                    int lo = Integer.parseInt(pa.group(1), 16);
+                    int len = pa.group(1).length();
+                    Matcher pd = Pattern.compile("<([0-9A-Fa-f]+)>").matcher(pa.group(3));
+                    int c = lo;
+                    while (pd.find()) {
+                        map.put(padHex(c, len).toUpperCase(), hexToStr(pd.group(1)));
+                        c++;
+                    }
+                } catch (Exception ignored) {
+                }
             }
         }
     }
@@ -513,12 +616,52 @@ final class Attachments {
         return h;
     }
 
-    private static String extractOps(String content, Map<String, String> cmap) {
+    private static boolean isDelim(char c) {
+        return c == '(' || c == ')' || c == '<' || c == '>' || c == '[' || c == ']'
+                || c == '{' || c == '}' || c == '/' || c == '%'
+                || Character.isWhitespace(c);
+    }
+
+    private static String extractOps(String content, Map<String, PdfFont> named, PdfFont fallback) {
         StringBuilder sb = new StringBuilder();
+        PdfFont cur = fallback;
         int i = 0;
         int n = content.length();
+        int inArray = 0;
         while (i < n && sb.length() < 300000) {
             char c = content.charAt(i);
+            if (c == '/') {
+                int j = i + 1;
+                while (j < n && !isDelim(content.charAt(j))) j++;
+                String name = content.substring(i + 1, j);
+                int k = j;
+                while (k < n && Character.isWhitespace(content.charAt(k))) k++;
+                int numEnd = k;
+                while (k < n && (Character.isDigit(content.charAt(k)) || content.charAt(k) == '.'
+                        || content.charAt(k) == '-' || content.charAt(k) == '+')) k++;
+                if (k > numEnd) {
+                    int k2 = k;
+                    while (k2 < n && Character.isWhitespace(content.charAt(k2))) k2++;
+                    if (k2 + 1 < n && content.charAt(k2) == 'T' && content.charAt(k2 + 1) == 'f') {
+                        PdfFont f = named.get(name);
+                        if (f != null) cur = f;
+                        i = k2 + 2;
+                        continue;
+                    }
+                }
+                i = j;
+                continue;
+            }
+            if (c == '[') {
+                inArray++;
+                i++;
+                continue;
+            }
+            if (c == ']') {
+                if (inArray > 0) inArray--;
+                i++;
+                continue;
+            }
             if (c == '(') {
                 StringBuilder lit = new StringBuilder();
                 i++;
@@ -544,7 +687,8 @@ final class Attachments {
                                     while (k < 3 && i < n && content.charAt(i) >= '0'
                                             && content.charAt(i) <= '7') {
                                         v = v * 8 + (content.charAt(i) - '0');
-                                        i++; k++;
+                                        i++;
+                                        k++;
                                     }
                                     lit.append((char) v);
                                     continue;
@@ -554,7 +698,9 @@ final class Attachments {
                         i++;
                         continue;
                     }
-                    if (ch == '(') depth++;
+                    if (ch == '(') {
+                        depth++;
+                    }
                     if (ch == ')') {
                         depth--;
                         i++;
@@ -565,22 +711,49 @@ final class Attachments {
                     lit.append(ch);
                     i++;
                 }
-                if (isShowOp(content, i)) sb.append(lit);
+                if (inArray > 0 || isShowOp(content, i)) {
+                    sb.append(decodeBytes(lit.toString(), cur));
+                }
                 continue;
             }
             if (c == '<') {
-                if (i + 1 < n && content.charAt(i + 1) == '<') { i += 2; continue; }
+                if (i + 1 < n && content.charAt(i + 1) == '<') {
+                    i += 2;
+                    continue;
+                }
                 int e = content.indexOf('>', i);
                 if (e < 0) break;
                 String hex = content.substring(i + 1, e).replaceAll("[^0-9A-Fa-f]", "");
                 i = e + 1;
-                if (isShowOp(content, i)) sb.append(decodeHex(hex, cmap));
+                if (inArray > 0 || isShowOp(content, i)) sb.append(decodeHex(hex, cur));
                 continue;
             }
             if (c == 'T' && i + 1 < n) {
                 char d = content.charAt(i + 1);
-                if (d == '*') { sb.append('\n'); i += 2; continue; }
-                if (d == 'd' || d == 'D') { sb.append('\n'); i += 2; continue; }
+                if (d == '*') {
+                    sb.append('\n');
+                    i += 2;
+                    continue;
+                }
+            }
+            // TJ 里的较大负调整通常代表词间距
+            if (inArray > 0 && (c == '-' || Character.isDigit(c))) {
+                int k = i;
+                if (c == '-') k++;
+                int digits = 0;
+                while (k < n && Character.isDigit(content.charAt(k))) {
+                    k++;
+                    digits++;
+                }
+                if (digits > 0) {
+                    try {
+                        int v = Integer.parseInt(content.substring(i, k));
+                        if (v <= -120) sb.append(' ');
+                    } catch (Exception ignored) {
+                    }
+                    i = k;
+                    continue;
+                }
             }
             i++;
         }
@@ -599,29 +772,132 @@ final class Attachments {
         return j < n && content.charAt(j) == '\'';
     }
 
-    private static String decodeHex(String hex, Map<String, String> cmap) {
-        if (hex.length() == 0) return "";
-        if (hex.length() % 2 == 1) hex = hex + "0";
-        int chunk = 4;
-        if (!cmap.isEmpty()) {
-            chunk = cmap.keySet().iterator().next().length();
-            if (chunk <= 0) chunk = 4;
-        }
+    /** 字面量字符串：每个字符就是一个字节 */
+    private static String decodeBytes(String s, PdfFont f) {
+        if (s == null || s.length() == 0) return "";
+        if (f == null || !f.mapped) return s;
         StringBuilder sb = new StringBuilder();
-        if (cmap.isEmpty()) {
-            for (int i = 0; i + 4 <= hex.length(); i += 4) {
-                try {
-                    sb.append((char) Integer.parseInt(hex.substring(i, i + 4), 16));
-                } catch (Exception ignored) {}
+        int chunk = f.chunk <= 0 ? 1 : f.chunk;
+        if (chunk == 1) {
+            for (int i = 0; i < s.length(); i++) {
+                String v = f.cmap.get(padHex(s.charAt(i) & 0xFF, 2));
+                if (v != null) sb.append(v);
+            }
+        } else {
+            for (int i = 0; i + 1 < s.length(); i += 2) {
+                int code = ((s.charAt(i) & 0xFF) << 8) | (s.charAt(i + 1) & 0xFF);
+                String v = f.cmap.get(padHex(code, 4));
+                if (v != null) sb.append(v);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String decodeHex(String hex, PdfFont f) {
+        if (hex == null || hex.length() == 0) return "";
+        StringBuilder sb = new StringBuilder();
+        if (f == null || !f.mapped) {
+            if (hex.length() % 4 == 0) {
+                for (int i = 0; i + 4 <= hex.length(); i += 4) {
+                    try {
+                        sb.append((char) Integer.parseInt(hex.substring(i, i + 4), 16));
+                    } catch (Exception ignored) {
+                    }
+                }
+            } else {
+                for (int i = 0; i + 2 <= hex.length(); i += 2) {
+                    try {
+                        sb.append((char) Integer.parseInt(hex.substring(i, i + 2), 16));
+                    } catch (Exception ignored) {
+                    }
+                }
             }
             return sb.toString();
         }
-        for (int i = 0; i + chunk <= hex.length(); i += chunk) {
-            String key = hex.substring(i, i + chunk).toUpperCase();
-            String v = cmap.get(key);
+        int chunk = f.chunk <= 0 ? 1 : f.chunk;
+        int step = chunk * 2;
+        for (int i = 0; i + step <= hex.length(); i += step) {
+            String v = f.cmap.get(hex.substring(i, i + step).toUpperCase());
             if (v != null) sb.append(v);
         }
         return sb.toString();
+    }
+
+    /** 丢掉乱码字符；可读字符太少时判定解码失败，返回空串（避免把乱码发给模型） */
+    private static String cleanPdfText(String s) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder();
+        int good = 0, bad = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '\n' || ch == '\t') {
+                sb.append(ch);
+                continue;
+            }
+            if (ch < 32) {
+                bad++;
+                continue;
+            }
+            boolean printable = (ch >= 0x20 && ch <= 0x7E)
+                    || (ch >= 0x4E00 && ch <= 0x9FFF)
+                    || (ch >= 0x3000 && ch <= 0x303F)
+                    || (ch >= 0xFF00 && ch <= 0xFFEF)
+                    || Character.isLetterOrDigit(ch);
+            if (printable) {
+                sb.append(ch);
+                good++;
+            } else {
+                bad++;
+            }
+        }
+        if (good < 10 || good < bad) return "";
+        return sb.toString();
+    }
+
+    /**
+     * 整篇判定：全篇都是“看似字符实为乱码”时，直接当读不出处理（避免把乱码发给模型）。
+     */
+    private static String finalizePdfText(String text) {
+        if (text == null) return "";
+        return looksLikeGarbage(text) ? "" : text;
+    }
+
+    /**
+     * 判断“看起来像字但其实是乱码”的文本：
+     * 大量重音字母、同一字符连续重复（态态态 / UUUU）、二元组多样性极低。
+     */
+    private static boolean looksLikeGarbage(String s) {
+        if (s == null || s.length() < 20) return false;
+        int n = Math.min(s.length(), 8000);
+        int suspicious = 0;
+        for (int i = 0; i < n; i++) {
+            char ch = s.charAt(i);
+            if ((ch >= 0x80 && ch <= 0x2FF) || ch == 0xFFFD) suspicious++;
+        }
+        if (suspicious * 100 / n > 12) return true;
+
+        int run = 1, repeatRuns = 0;
+        for (int i = 1; i < n; i++) {
+            char ch = s.charAt(i);
+            if (ch == s.charAt(i - 1) && ch != '\n') {
+                run++;
+                if (run == 3) repeatRuns++;
+            } else {
+                run = 1;
+            }
+        }
+        if (repeatRuns * 100 / n > 6) return true;
+
+        HashSet<String> uniq = new HashSet<>();
+        int total = 0;
+        for (int i = 0; i + 1 < n; i++) {
+            char a = s.charAt(i), b = s.charAt(i + 1);
+            if (a == '\n' || b == '\n' || a == ' ' || b == ' ') continue;
+            uniq.add(new String(new char[] { a, b }));
+            total++;
+            if (total >= 5000) break;
+        }
+        return total > 200 && uniq.size() * 100 / total < 26;
     }
 
     private static String hexToStr(String hex) {
@@ -629,7 +905,8 @@ final class Attachments {
         for (int i = 0; i + 4 <= hex.length(); i += 4) {
             try {
                 sb.append((char) Integer.parseInt(hex.substring(i, i + 4), 16));
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
         }
         return sb.toString();
     }

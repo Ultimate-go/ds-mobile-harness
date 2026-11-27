@@ -74,7 +74,7 @@ $mfOut = Join-Path $build "AndroidManifest.xml"
 $unsigned = Join-Path $build "unsigned.apk"
 & $aapt2 link -o $unsigned -I $androidJar --manifest $mfOut `
     -A (Join-Path $main "assets") --java $gen --min-sdk-version 23 --target-sdk-version 35 `
-    --version-code 25 --version-name "2.2" $resZip
+    --version-code 32 --version-name "2.3" $resZip
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed" }
 
 # ---- 3) javac ----

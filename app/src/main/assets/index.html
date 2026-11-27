@@ -53,7 +53,7 @@ backdrop-filter:blur(16px);border-bottom:1px solid rgba(77,107,254,.16);z-index:
 font-size:17px;flex:0 0 auto}
 .hbtn:active{background:var(--panel2);transform:scale(.92)}
 #title{flex:1;text-align:center;font-size:14.5px;font-weight:600;white-space:nowrap;
-overflow:hidden;text-overflow:ellipsis}
+overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 
 #ctxbar{flex:0 0 auto;font-size:11.5px;color:var(--dim);padding:4px 10px;
 background:rgba(13,22,38,.72);border-bottom:1px solid rgba(77,107,254,.1);text-align:center}
@@ -170,9 +170,129 @@ padding:9px 16px;border-radius:10px;font-size:12.5px;opacity:0;pointer-events:no
 z-index:200;max-width:88vw;text-align:center}
 #toast.on{opacity:1;transform:translateX(-50%)}
 #toast.err{border-color:var(--err);color:#fecaca}
+
+/* ===== 开屏动画 ===== */
+#boot{position:fixed;inset:0;z-index:9999;overflow:hidden;display:grid;place-items:center;
+  background:radial-gradient(60% 50% at 50% 44%,#0a1830 0%,#04070d 72%)}
+#boot.hide{animation:bootOut .72s cubic-bezier(.4,0,.2,1) forwards}
+@keyframes bootOut{to{opacity:0;visibility:hidden;transform:scale(1.04)}}
+.boot-grid{position:absolute;inset:-25%;opacity:.55;
+  background-image:linear-gradient(rgba(77,107,254,.18) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(77,107,254,.18) 1px,transparent 1px);
+  background-size:46px 46px;transform:perspective(460px) rotateX(60deg) translateY(14%);
+  animation:gridMove 3.4s linear infinite;
+  -webkit-mask-image:radial-gradient(58% 58% at 50% 46%,#000 26%,transparent 76%);
+  mask-image:radial-gradient(58% 58% at 50% 46%,#000 26%,transparent 76%)}
+@keyframes gridMove{to{background-position:0 46px,46px 0}}
+.boot-halo{position:absolute;width:330px;height:330px;border-radius:50%;
+  background:radial-gradient(circle,rgba(77,107,254,.55),rgba(77,107,254,0) 66%);
+  filter:blur(7px);animation:haloPulse 1.9s ease-in-out infinite}
+@keyframes haloPulse{0%,100%{transform:scale(.86);opacity:.72}50%{transform:scale(1.07);opacity:1}}
+.boot-core{position:relative;z-index:2;width:172px;height:215px;
+  filter:drop-shadow(0 14px 34px rgba(77,107,254,.55));
+  animation:coreIn .85s cubic-bezier(.2,.9,.2,1) both}
+.boot-core svg{width:100%;height:100%;display:block}
+.boot-core img{width:100%;height:100%;object-fit:contain;display:none;
+  -webkit-mask-image:radial-gradient(ellipse 72% 68% at 50% 45%,#000 54%,transparent 92%);
+  mask-image:radial-gradient(ellipse 72% 68% at 50% 45%,#000 54%,transparent 92%)}
+.wg-tail{transform-box:fill-box;transform-origin:0% 50%;animation:tailWag 2.6s ease-in-out infinite}
+@keyframes tailWag{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(8deg)}}
+.wg-pupil{animation:blinkEye 4.6s infinite}
+@keyframes blinkEye{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes coreIn{from{opacity:0;transform:scale(.35) translateY(18px)}to{opacity:1;transform:none}}
+.boot-title{position:absolute;margin-top:152px;font-size:15px;font-weight:700;letter-spacing:.44em;
+  color:#cfe0ff;text-shadow:0 0 18px rgba(77,107,254,.7);animation:fadeUp2 .7s .34s both}
+.boot-sub{position:absolute;margin-top:188px;font-size:10.5px;letter-spacing:.2em;color:#6d84ad;
+  animation:fadeUp2 .7s .52s both}
+@keyframes fadeUp2{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+.boot-bar{position:absolute;margin-top:232px;width:126px;height:2px;border-radius:2px;
+  background:rgba(77,107,254,.18);overflow:hidden}
+.boot-bar i{display:block;height:100%;width:0;border-radius:2px;
+  background:linear-gradient(90deg,#4d6bfe,#a78bfa);box-shadow:0 0 12px #4d6bfe;
+  animation:barGo 1.95s .22s cubic-bezier(.3,.9,.2,1) forwards}
+@keyframes barGo{to{width:100%}}
+.boot-scan{position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,transparent 0%,rgba(120,160,255,.06) 47%,
+    rgba(170,200,255,.18) 50%,rgba(120,160,255,.06) 53%,transparent 100%);
+  background-size:100% 240%;animation:scanMove 2.3s linear infinite}
+@keyframes scanMove{from{background-position:0 -130%}to{background-position:0 130%}}
+.boot-noise{position:absolute;inset:0;pointer-events:none;opacity:.06;
+  background-image:repeating-linear-gradient(0deg,#fff 0 1px,transparent 1px 3px)}
 </style>
 </head>
 <body>
+
+<div id="boot">
+  <div class="boot-grid"></div>
+  <div class="boot-halo"></div>
+  <div class="boot-core">
+    <img id="bootArt" src="boot.jpg" alt="">
+    <svg id="bootFallback" viewBox="0 0 240 300" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="whHair" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#5b86ff"/>
+          <stop offset="55%" stop-color="#2b48c8"/>
+          <stop offset="100%" stop-color="#a8ccff"/>
+        </linearGradient>
+        <linearGradient id="whApron" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="100%" stop-color="#dbe6ff"/>
+        </linearGradient>
+        <linearGradient id="whFin" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#7fb0ff" stop-opacity="0.95"/>
+          <stop offset="100%" stop-color="#2b48c8" stop-opacity="0.9"/>
+        </linearGradient>
+      </defs>
+
+      <g class="wg-tail">
+        <path d="M168 214 C 196 212, 220 196, 232 168 C 224 192, 220 206, 234 220 C 214 214, 196 222, 184 236 Z"
+              fill="url(#whFin)"/>
+      </g>
+
+      <path d="M70 108 C 58 168, 60 214, 72 252 L 168 252 C 180 214, 182 168, 170 108 Z"
+            fill="url(#whHair)"/>
+
+      <path d="M94 160 L146 160 L166 244 L74 244 Z" fill="#1b2757"/>
+      <path d="M106 162 L134 162 L146 240 L94 240 Z" fill="url(#whApron)"/>
+      <path d="M94 240 q26 8 52 0 l2 6 q-28 9 -56 0 z" fill="#ffffff" opacity="0.92"/>
+      <path d="M112 160 l-10 8 l10 2 l10 -2 z" fill="#4d6bfe"/>
+      <circle cx="112" cy="166" r="2.6" fill="#8fb0ff"/>
+
+      <path d="M72 96 q-30 2 -40 24 q24 -8 40 -6 z" fill="url(#whFin)"/>
+      <path d="M168 96 q30 2 40 24 q-24 -8 -40 -6 z" fill="url(#whFin)"/>
+
+      <circle cx="120" cy="100" r="50" fill="#ffe7d9"/>
+      <path d="M70 100 a50 50 0 0 1 100 0 q0 -56 -50 -56 t-50 56 z" fill="url(#whHair)"/>
+      <path d="M72 92 q14 -40 48 -40 t48 40 q-14 -16 -28 -9 q-10 -13 -20 -13 t-20 13 q-14 -7 -28 9 z"
+            fill="url(#whHair)"/>
+      <path d="M120 42 q10 -22 24 -26 q-10 16 -8 26" fill="none" stroke="#5b86ff"
+            stroke-width="4" stroke-linecap="round"/>
+
+      <g class="wg-pupil">
+        <ellipse cx="101" cy="108" rx="9" ry="12" fill="#12204a"/>
+        <ellipse cx="139" cy="108" rx="9" ry="12" fill="#12204a"/>
+        <circle cx="104" cy="103" r="3.2" fill="#ffffff"/>
+        <circle cx="142" cy="103" r="3.2" fill="#ffffff"/>
+        <circle cx="98" cy="114" r="1.8" fill="#8fb0ff" opacity="0.85"/>
+        <circle cx="136" cy="114" r="1.8" fill="#8fb0ff" opacity="0.85"/>
+      </g>
+
+      <ellipse cx="84" cy="124" rx="8" ry="4.5" fill="#ffa8bb" opacity="0.55"/>
+      <ellipse cx="156" cy="124" rx="8" ry="4.5" fill="#ffa8bb" opacity="0.55"/>
+      <path d="M114 128 q6 7 12 0" fill="none" stroke="#d9788a" stroke-width="2.4"
+            stroke-linecap="round"/>
+
+      <path d="M88 60 q32 -16 64 0 q-8 -15 -32 -15 t-32 15 z" fill="#ffffff"/>
+      <path d="M100 50 q20 -8 40 0" fill="none" stroke="#4d6bfe" stroke-width="2" opacity="0.55"/>
+      <circle cx="120" cy="46" r="4.5" fill="#4d6bfe"/>
+    </svg>
+  </div>
+  <div class="boot-title">DS HARNESS</div>
+  <div class="boot-sub">DeepSeek Mobile Harness · v1.8</div>
+  <div class="boot-bar"><i></i></div>
+  <div class="boot-scan"></div>
+  <div class="boot-noise"></div>
+</div>
 
 <div id="mask"></div>
 
@@ -218,24 +338,54 @@ z-index:200;max-width:88vw;text-align:center}
     <div class="field"><label>模型</label>
       <div style="display:flex;gap:8px">
         <select id="fModel" style="flex:1">
-          <option value="deepseek-chat">deepseek-chat</option>
-          <option value="deepseek-reasoner">deepseek-reasoner</option>
+          <option value="deepseek-flash">deepseek-flash</option>
+          <option value="deepseek-v4-pro">deepseek-v4-pro</option>
           <option value="__custom">自定义…</option>
         </select>
         <button type="button" class="btn" id="btnFetchModels" style="flex:0 0 auto">拉取列表</button>
       </div>
       <input id="fModelCustom" placeholder="输入模型名" style="margin-top:8px;display:none">
       <div id="modelList" class="hint"></div>
-      <div class="hint">deepseek-chat / deepseek-reasoner 是官方别名，自动指向当前最新版本。
-      有新模型时点「拉取列表」查看真实可用名。</div>
     </div>
+
+    <div class="field"><label>思考模式</label>
+      <select id="fThink">
+        <option value="">停用</option>
+        <option value="low">轻量</option>
+        <option value="medium">标准</option>
+        <option value="high">深度</option>
+      </select>
+      <div class="hint">开启后请求附带 reasoning_effort；模型不支持时会报错，可随时关闭</div>
+    </div>
+
     <div class="field"><label>温度 <span id="tempVal" style="color:var(--accent)">0.6</span></label>
       <input id="fTemp" type="range" min="0" max="2" step="0.1"></div>
-    <div class="field"><label>携带上下文条数</label>
-      <select id="fMax"><option value="0">全部</option><option value="10">最近 10 条</option>
-      <option value="20" selected>最近 20 条</option><option value="40">最近 40 条</option></select></div>
+
+    <div class="field"><label>上下文</label>
+      <div style="display:flex;gap:8px">
+        <select id="fMax" style="flex:1">
+          <option value="0">全部条数</option>
+          <option value="10">最近 10 条</option>
+          <option value="20" selected>最近 20 条</option>
+          <option value="40">最近 40 条</option>
+        </select>
+        <select id="fBudget" style="flex:1">
+          <option value="0">不限 token</option>
+          <option value="8000">8K</option>
+          <option value="32000">32K</option>
+          <option value="128000">128K</option>
+          <option value="1000000">1M</option>
+        </select>
+      </div>
+      <div class="hint">条数与 token 预算同时生效；超出预算时自动丢弃最早的消息</div>
+    </div>
+
     <div class="field"><label>最大工具调用轮数</label>
       <select id="fSteps"><option value="2">2</option><option value="4" selected>4</option><option value="6">6</option></select></div>
+
+    <div class="field"><label>定价（每百万 tokens）</label>
+      <div id="priceBox" class="hint">—</div>
+    </div>
     <div class="field"><label>系统提示词</label>
       <textarea id="fSys" rows="3"></textarea>
       <div class="hint">留空则使用内置的一句话（要求模型检索文档后再回答）。</div></div>
@@ -276,6 +426,72 @@ z-index:200;max-width:88vw;text-align:center}
   </div>
 </div>
 
+<!-- 会话参数 -->
+<div class="sheet" id="sheetSess">
+  <div class="sheet-body">
+    <div class="sh"><h3>本会话参数</h3><button class="btn" data-close="sheetSess">关闭</button></div>
+    <div class="hint" style="margin-bottom:14px">只影响当前会话，其它会话保持不变。</div>
+
+    <div class="field"><label>模型</label>
+      <select id="sModel">
+        <option value="">跟随全局</option>
+        <option value="deepseek-flash">deepseek-flash</option>
+        <option value="deepseek-v4-pro">deepseek-v4-pro</option>
+        <option value="__custom">自定义…</option>
+      </select>
+      <input id="sModelCustom" placeholder="自定义模型名" style="margin-top:8px;display:none">
+    </div>
+
+    <div class="field"><label>思考模式</label>
+      <select id="sThink">
+        <option value="">跟随全局</option>
+        <option value="__off">停用</option>
+        <option value="low">轻量</option>
+        <option value="medium">标准</option>
+        <option value="high">深度</option>
+      </select>
+    </div>
+
+    <div class="field"><label>温度</label>
+      <select id="sTemp">
+        <option value="">跟随全局</option>
+        <option value="0">0.0（最稳定）</option>
+        <option value="0.2">0.2</option>
+        <option value="0.3">0.3（技术问答）</option>
+        <option value="0.5">0.5</option>
+        <option value="0.7">0.7（默认）</option>
+        <option value="1">1.0（发散）</option>
+      </select>
+    </div>
+
+    <div class="field"><label>上下文</label>
+      <div style="display:flex;gap:8px">
+        <select id="sMax" style="flex:1">
+          <option value="">跟随全局</option>
+          <option value="0">全部条数</option>
+          <option value="10">10 条</option>
+          <option value="20">20 条</option>
+          <option value="40">40 条</option>
+        </select>
+        <select id="sBudget" style="flex:1">
+          <option value="">跟随全局</option>
+          <option value="0">不限 token</option>
+          <option value="8000">8K</option>
+          <option value="32000">32K</option>
+          <option value="128000">128K</option>
+          <option value="1000000">1M</option>
+        </select>
+      </div>
+      <div class="hint">条数与 token 预算同时生效</div>
+    </div>
+
+    <div class="row">
+      <button class="btn pri" id="btnSaveSess">应用到本会话</button>
+      <button class="btn" id="btnResetSess">全部跟随全局</button>
+    </div>
+  </div>
+</div>
+
 <!-- 附件 -->
 <div class="sheet" id="sheetAttach">
   <div class="sheet-body">
@@ -297,10 +513,29 @@ z-index:200;max-width:88vw;text-align:center}
 var $=function(s){return document.querySelector(s)};
 var $$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s))};
 
+/* ================= 开屏动画 ================= */
+(function bootScreen(){
+  var b=document.getElementById('boot');
+  if(!b) return;
+  var img=document.getElementById('bootArt'), svg=document.getElementById('bootFallback');
+  if(img){
+    img.addEventListener('load',function(){ img.style.display='block'; if(svg) svg.style.display='none'; });
+    img.addEventListener('error',function(){ img.style.display='none'; if(svg) svg.style.display='block'; });
+    if(img.complete && img.naturalWidth>0){ img.style.display='block'; if(svg) svg.style.display='none'; }
+  }
+  function dismiss(){
+    if(b.classList.contains('hide')) return;
+    b.classList.add('hide');
+    setTimeout(function(){ if(b.parentNode) b.parentNode.removeChild(b); }, 780);
+  }
+  setTimeout(dismiss, 2700);
+  b.addEventListener('click', dismiss);
+})();
+
 /* ================= 配置 ================= */
 var K_SESS='h_sessions',K_CUR='h_cur',K_CFG='h_cfg';
 var DEF_SYS='你可以调用工具检索用户导入的文档。凡涉及文档内容的问题，必须先调用 search_docs 拿到原文再回答，不要凭记忆猜测。';
-var cfg={k:'',base:'https://api.deepseek.com',model:'deepseek-chat',temp:0.6,maxMsgs:20,steps:4,sys:''};
+var cfg={k:'',base:'https://api.deepseek.com',model:'deepseek-flash',temp:0.6,maxMsgs:20,steps:4,sys:'',think:'',budget:0};
 var sessions=[],curId=null,busy=false,ctrl=null,pending=[];
 
 /* ================= IndexedDB ================= */
@@ -438,14 +673,55 @@ function runTool(name,args){
   }
 }
 
+/* ================= 定价 ================= */
+var PRICING={
+  'deepseek-flash':{inp:1,cache:0.02,out:4}
+};
+function priceOf(model){
+  if(PRICING[model]) return PRICING[model];
+  var k=String(model||'').toLowerCase();
+  if(k.indexOf('flash')>=0) return PRICING['deepseek-flash'];
+  return null;
+}
+function feeOf(model,usage){
+  var p=priceOf(model);
+  if(!p||!usage) return null;
+  var hit=usage.cache||0;
+  var miss=Math.max(0,(usage.prompt||0)-hit);
+  return (miss/1e6*p.inp)+(hit/1e6*p.cache)+((usage.completion||0)/1e6*p.out);
+}
+function fmtFee(v){
+  if(v==null) return '';
+  if(v<0.000001) return '≈¥0';
+  if(v<0.0001) return '≈¥'+v.toFixed(6);
+  if(v<0.01) return '≈¥'+v.toFixed(5);
+  return '≈¥'+v.toFixed(4);
+}
+function renderPrice(){
+  var box=$('#priceBox');
+  if(!box) return;
+  var m=getModelField();
+  var p=priceOf(m);
+  if(!p){
+    box.innerHTML='<span style="color:var(--dim2)">该模型未内置定价，请以官方说明为准</span>';
+    return;
+  }
+  box.innerHTML='输入 ¥'+p.inp+' · 缓存命中 ¥'+p.cache+' · 输出 ¥'+p.out
+    +'<br><span style="color:var(--dim2)">（每百万 tokens，仅作估算）</span>';
+}
+
 /* ================= 会话存储 ================= */
 function uid(){ return 's'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 function loadCfg(){
   try{ var o=JSON.parse(localStorage.getItem(K_CFG)||'{}');
-    cfg={k:o.k||'',base:o.base||'https://api.deepseek.com',model:o.model||'deepseek-chat',
+    cfg={k:o.k||'',base:o.base||'https://api.deepseek.com',model:o.model||'deepseek-flash',
       temp:o.temp==null?0.6:o.temp,maxMsgs:o.maxMsgs==null?20:o.maxMsgs,
-      steps:o.steps||4,sys:o.sys==null?DEF_SYS:o.sys};
+      steps:o.steps||4,sys:o.sys==null?DEF_SYS:o.sys,
+      think:o.think||'',budget:o.budget==null?0:o.budget};
   }catch(e){}
+  // 旧版本的模型名迁移（该账号下 deepseek-chat / reasoner 不可用）
+  if(cfg.model==='deepseek-chat') cfg.model='deepseek-flash';
+  else if(cfg.model==='deepseek-reasoner') cfg.model='deepseek-v4-pro';
 }
 function saveCfg(){ localStorage.setItem(K_CFG,JSON.stringify(cfg)); }
 function loadSessions(){
@@ -460,12 +736,28 @@ function saveSessions(){
   catch(e){ toast('存储已满，请删除旧会话',true); }
 }
 function newSession(){
-  var s={id:uid(),title:'新对话',createdAt:Date.now(),updatedAt:Date.now(),messages:[]};
+  var s={id:uid(),title:'新对话',createdAt:Date.now(),updatedAt:Date.now(),messages:[],ov:{}};
   sessions.unshift(s); curId=s.id;
   localStorage.setItem(K_CUR,curId); saveSessions();
   return s;
 }
 function cur(){ for(var i=0;i<sessions.length;i++) if(sessions[i].id===curId) return sessions[i]; return null; }
+
+/* ===== 会话级参数（ov 为空则跟随全局） ===== */
+function ovOf(s){ if(!s) return {}; if(!s.ov) s.ov={}; return s.ov; }
+function effModel(){ var o=ovOf(cur()); return o.model||cfg.model; }
+function effThink(){
+  var o=ovOf(cur());
+  if(o.think==='__off') return '';
+  return o.think||cfg.think||'';
+}
+function effTemp(){ var o=ovOf(cur()); return (o.temp==null)?cfg.temp:o.temp; }
+function effMax(){ var o=ovOf(cur()); return (o.maxMsgs==null)?cfg.maxMsgs:o.maxMsgs; }
+function effBudget(){ var o=ovOf(cur()); return (o.budget==null)?cfg.budget:o.budget; }
+function hasOv(){
+  var o=ovOf(cur());
+  return !!(o.model||o.think||o.temp!=null||o.maxMsgs!=null||o.budget!=null);
+}
 
 /* ================= 通用 ================= */
 var tt=null;
@@ -508,7 +800,9 @@ function sessTokens(s){
 function renderTitle(){ var s=cur(); $('#title').textContent=s?s.title:'新对话'; }
 function renderCtxBar(){
   var s=cur(), n=s?s.messages.length:0, t=sessTokens(s);
+  var mark=hasOv()?'<span style="color:var(--accent2)" title="本会话有自定义参数">◎</span>':'';
   $('#ctxbar').innerHTML = n+' 条 · ~'+(t>=1000?(t/1000).toFixed(1)+'k':t)+' tokens'
+    + ' · '+effModel()+mark
     + (DOCS.length? ' · <b>'+DOCS.length+'</b> 篇文档':'');
   $('#docCount').textContent = DOCS.length? '('+DOCS.length+')' : '';
 }
@@ -574,6 +868,11 @@ function buildMsg(m){
   if(m.model){
     var ms=document.createElement('span'); ms.className='u'; ms.textContent='· '+m.model;
     meta.appendChild(ms);
+  }
+  var fee=feeOf(m.model,m.usage);
+  if(fee!=null){
+    var fe=document.createElement('span'); fe.className='u'; fe.textContent=fmtFee(fee);
+    meta.appendChild(fe);
   }
   if(m.role==='assistant'){
     var cp=document.createElement('button'); cp.textContent='复制';
@@ -785,7 +1084,17 @@ $('#send').onclick=function(){ if(busy) stopGen(); else send(); };
 
 function buildApiMessages(s){
   var list=s.messages.slice();
-  if(cfg.maxMsgs&&cfg.maxMsgs>0) list=list.slice(-cfg.maxMsgs);
+  var mx=effMax(), bg=effBudget();
+  if(mx&&mx>0) list=list.slice(-mx);
+  if(bg&&bg>0){
+    var arr=[], sum=0;
+    for(var i=list.length-1;i>=0;i--){
+      var t=estTok(msgText(list[i]))+4;
+      if(sum+t>bg && arr.length) break;
+      sum+=t; arr.unshift(list[i]);
+    }
+    list=arr;
+  }
   var out=[];
   var sys=(cfg.sys||'').trim();
   if(sys) out.push({role:'system',content:sys});
@@ -810,16 +1119,18 @@ function buildApiMessages(s){
 async function callModel(messages,onDelta){
   var base=(cfg.base||'https://api.deepseek.com').replace(/\/+$/,'');
   var body={
-    model:cfg.model,
+    model:effModel(),
     messages:messages,
     stream:true,
-    temperature:Number(cfg.temp),
+    temperature:Number(effTemp()),
     stream_options:{include_usage:true}
   };
-  if(String(cfg.model).indexOf('reasoner')<0){
+  if(String(effModel()).indexOf('reasoner')<0){
     body.tools=TOOLS;
     body.tool_choice='auto';
   }
+  var th=effThink();
+  if(th) body.reasoning_effort=th;
   var res=await fetch(base+'/chat/completions',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.k.trim()},
@@ -923,7 +1234,8 @@ async function send(){
       });
       if(r.reasoning) aiMsg.reasoning=r.reasoning;
       if(r.content) aiMsg.content=r.content;
-      if(r.usage) aiMsg.usage={prompt:r.usage.prompt_tokens,completion:r.usage.completion_tokens,total:r.usage.total_tokens};
+      if(r.usage) aiMsg.usage={prompt:r.usage.prompt_tokens,completion:r.usage.completion_tokens,
+        total:r.usage.total_tokens,cache:r.usage.prompt_cache_hit_tokens||0};
       if(r.model) aiMsg.model=r.model;
 
       if(!r.toolCalls.length){ repaint(); break; }
@@ -970,12 +1282,15 @@ function stopGen(){ if(ctrl) ctrl.abort(); }
 $('#btnSettings').onclick=function(){
   $('#fKey').value=cfg.k||'';
   $('#fBase').value=cfg.base||'https://api.deepseek.com';
-  setModelField(cfg.model||'deepseek-chat');
+  setModelField(cfg.model||'deepseek-flash');
   $('#modelList').innerHTML='';
   $('#fTemp').value=cfg.temp; $('#tempVal').textContent=cfg.temp;
   $('#fMax').value=String(cfg.maxMsgs==null?20:cfg.maxMsgs);
+  $('#fBudget').value=String(cfg.budget||0);
+  $('#fThink').value=cfg.think||'';
   $('#fSteps').value=String(cfg.steps||4);
   $('#fSys').value=cfg.sys||'';
+  renderPrice();
   closeDrawer(); openSheet('sheetSettings');
 };
 $('#fTemp').addEventListener('input',function(e){ $('#tempVal').textContent=e.target.value; });
@@ -985,11 +1300,13 @@ $('#btnSaveCfg').onclick=function(){
   cfg.model=getModelField();
   cfg.temp=Number($('#fTemp').value);
   cfg.maxMsgs=Number($('#fMax').value);
+  cfg.budget=Number($('#fBudget').value)||0;
+  cfg.think=$('#fThink').value;
   cfg.steps=Number($('#fSteps').value);
   cfg.sys=$('#fSys').value;
   saveCfg(); closeSheet('sheetSettings'); toast('已保存');
 };
-var PRESET=['deepseek-chat','deepseek-reasoner'];
+var PRESET=['deepseek-flash','deepseek-v4-pro'];
 function setModelField(m){
   if(PRESET.indexOf(m)>=0){
     $('#fModel').value=m;
@@ -1009,6 +1326,7 @@ function getModelField(){
 $('#fModel').addEventListener('change',function(){
   $('#fModelCustom').style.display=(this.value==='__custom')?'block':'none';
   if(this.value!=='__custom') $('#fModelCustom').value='';
+  renderPrice();
 });
 $('#btnFetchModels').onclick=function(){
   var box=$('#modelList');
@@ -1083,6 +1401,44 @@ $('#btnExportAll').onclick=function(){
 };
 
 /* ================= 上下文面板 ================= */
+/* ================= 会话参数 ================= */
+function openSessSettings(){
+  var s=cur(); if(!s) return;
+  var o=ovOf(s);
+  if(!o.model){ $('#sModel').value=''; $('#sModelCustom').value=''; $('#sModelCustom').style.display='none'; }
+  else if(o.model==='deepseek-flash'||o.model==='deepseek-v4-pro'){ $('#sModel').value=o.model; $('#sModelCustom').style.display='none'; }
+  else { $('#sModel').value='__custom'; $('#sModelCustom').value=o.model; $('#sModelCustom').style.display='block'; }
+  $('#sThink').value=o.think||'';
+  $('#sTemp').value=(o.temp==null)?'':String(o.temp);
+  $('#sMax').value=(o.maxMsgs==null)?'':String(o.maxMsgs);
+  $('#sBudget').value=(o.budget==null)?'':String(o.budget);
+  openSheet('sheetSess');
+}
+$('#title').onclick=openSessSettings;
+$('#sModel').addEventListener('change',function(){
+  var c=this.value==='__custom';
+  $('#sModelCustom').style.display=c?'block':'none';
+  if(!c) $('#sModelCustom').value='';
+});
+$('#btnSaveSess').onclick=function(){
+  var s=cur(); if(!s) return;
+  var o=ovOf(s);
+  var mv=$('#sModel').value;
+  if(mv==='') { delete o.model; }
+  else if(mv==='__custom'){ var c=$('#sModelCustom').value.trim(); if(c) o.model=c; else delete o.model; }
+  else { o.model=mv; }
+  var tv=$('#sThink').value; if(tv==='') delete o.think; else o.think=tv;
+  var tp=$('#sTemp').value; if(tp==='') delete o.temp; else o.temp=Number(tp);
+  var mx=$('#sMax').value; if(mx==='') delete o.maxMsgs; else o.maxMsgs=Number(mx);
+  var bg=$('#sBudget').value; if(bg==='') delete o.budget; else o.budget=Number(bg);
+  saveSessions(); closeSheet('sheetSess'); renderAll();
+  toast(Object.keys(o).length ? '已应用到本会话' : '已跟随全局');
+};
+$('#btnResetSess').onclick=function(){
+  var s=cur(); if(!s) return;
+  s.ov={}; saveSessions(); closeSheet('sheetSess'); renderAll(); toast('已全部跟随全局');
+};
+
 $('#btnCtx').onclick=function(){ renderCtxList(); openSheet('sheetCtx'); };
 function renderCtxList(){
   var s=cur(), box=$('#ctxList'); box.innerHTML='';

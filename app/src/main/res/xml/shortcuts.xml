@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F-41：长按桌面图标可直接打开文档库或新建对话（走 dsharness:// 深链，F-43） -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="docs"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_docs"
+        android:shortcutLongLabel="@string/shortcut_docs_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.ds.harness"
+            android:targetClass="com.ds.harness.MainActivity"
+            android:data="dsharness://docs" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_chat"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_new"
+        android:shortcutLongLabel="@string/shortcut_new_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.ds.harness"
+            android:targetClass="com.ds.harness.MainActivity"
+            android:data="dsharness://new" />
+    </shortcut>
+</shortcuts>

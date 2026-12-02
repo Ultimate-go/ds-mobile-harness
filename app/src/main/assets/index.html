@@ -31,31 +31,48 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V5.3c0-.7.6-1.3 1.3-1.3h2.4c.7 0 1.3.6 1.3 1.3V7M7.5 7l.8 12c0 .8.7 1.5 1.5 1.5h4.4c.8 0 1.5-.7 1.5-1.5l.8-12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4.5 19.5h4L20 8a2.8 2.8 0 0 0-4-4L4.5 15.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m14.5 5.5 4 4" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M9 5.5 15.5 12 9 18.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5.5 8.5 12 15 18.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.2c2.6-1.1 5.3-1.1 8 0v14c-2.7-1.1-5.4-1.1-8 0z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M20 5.2c-2.6-1.1-5.3-1.1-8 0v14c2.7-1.1 5.4-1.1 8 0z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4l10-10a2.5 2.5 0 0 0-3.5-3.5L4.5 16.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m13.5 6.5 4 4" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-whale" viewBox="0 0 64 64">
+    <path d="M5 42c0-11.6 9.4-21 21-21 7.6 0 14.3 4 18 10l9.4-6.2c1.7-1.1 3.9.5 3.4 2.5l-2.3 9.1 4.4 3.6c1.7 1.4.8 4.1-1.4 4.3l-10.6 1.2C44.6 49.9 37 55 28 55H20C10.6 55 5 51 5 42Z" fill="#4D6BFE"/>
+    <path d="M12 45c3.6 4.4 9.2 7 15.4 7h8.8c6 0 11.3-2.4 14.9-6.2-3.6 2.4-8.4 3.9-13.6 3.9h-8.8c-6.4 0-12.1-1.8-16.7-4.7Z" fill="#FFFFFF" opacity=".26"/>
+    <path d="M11 39c0-9 7-17 16.6-17 5.6 0 10.4 2.4 13.7 6.4C37.6 25.6 32.8 24 27.6 24 18.6 24 11.4 30.6 11 39Z" fill="#9FB8FF" opacity=".55"/>
+    <circle cx="23.5" cy="36.5" r="3.1" fill="#FFFFFF"/>
+    <circle cx="24.2" cy="36.8" r="1.5" fill="#13265F"/>
+    <path d="M13 45.5c3.4 1.6 7.4 2.2 11.4 1.8" fill="none" stroke="#1C316F" stroke-width="1.6" stroke-linecap="round" opacity=".55"/>
+    <path d="M27 47c3.4 1.4 7 1.6 10.4.6-2.4 4.2-6.6 6.2-11 5.4z" fill="#2F49D8"/>
+    <path d="M18 19c.2-4 2-7.2 5-9.2" fill="none" stroke="#A9C2FF" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="24.6" cy="8.2" r="2" fill="#BFD2FF"/>
+    <circle cx="30" cy="11" r="1.4" fill="#BFD2FF" opacity=".85"/>
+  </symbol>
 </svg>
 
-<!-- ===== 开屏 ===== -->
-<div id="boot">
-  <div class="boot-logo">
-    <svg viewBox="0 0 120 120" aria-hidden="true">
-      <defs>
-        <linearGradient id="wg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#6E8BFF"/><stop offset="1" stop-color="#3A57E8"/>
-        </linearGradient>
-      </defs>
-      <path d="M88 62c8-10 15-15 22-15-4 5-6 10-6 16-5-2-11-2-16-1Z" fill="#4D6BFE"/>
-      <path d="M88 70c8 10 15 14 22 15-4-5-6-10-6-16-5 1-11 1-16 1Z" fill="#3D5BF0"/>
-      <ellipse cx="54" cy="66" rx="36" ry="24" fill="url(#wg)"/>
-      <path d="M22 70c6 12 18 20 32 20 12 0 22-5 29-13-2 12-15 21-29 21-17 0-30-11-32-28Z" fill="#fff" opacity=".18"/>
-      <path d="M50 88c-2 6-7 10-13 12 5 2 11 1 15-2" fill="#3D5BF0" opacity=".55"/>
-      <circle cx="36" cy="62" r="4.6" fill="#fff"/><circle cx="37.6" cy="62" r="2" fill="#16265E"/>
-      <path d="M26 72c3 2 6 3 9 2" fill="none" stroke="#2A3F9E" stroke-width="2" stroke-linecap="round" opacity=".5"/>
-      <path d="M58 42c0-7 3-12 9-14-2 5-2 10 0 13" fill="none" stroke="#A9BBFF" stroke-width="3" stroke-linecap="round"/>
-      <circle cx="58" cy="22" r="3" fill="#A9BBFF"/><circle cx="68" cy="15" r="2.2" fill="#A9BBFF" opacity=".8"/>
-    </svg>
+<!-- ===== 开屏动画（纯 DOM/CSS，无外部素材） ===== -->
+<div id="boot" style="background:#05070d">
+  <div class="boot-stage">
+    <div class="boot-grid"></div>
+    <div class="boot-glow"></div>
+    <div class="boot-scan"></div>
+
+    <!-- 第一幕：标识 -->
+    <div class="boot-act1">
+      <div class="boot-logo">
+        <div class="boot-ring"></div>
+        <svg viewBox="0 0 64 64" aria-hidden="true"><use href="#i-whale"/></svg>
+      </div>
+      <div class="boot-name">DeepSeek</div>
+      <div class="boot-sub">WELCOME TO PROFESSIONAL WORK MODE</div>
+      <div class="boot-log" id="bootLog"></div>
+      <div class="boot-bar"><i></i></div>
+    </div>
+
+    <div class="boot-foot">
+      <span>DS HARNESS · <b id="bootVer">3.2.7</b></span>
+      <span class="boot-skip">轻触跳过</span>
+    </div>
   </div>
-  <div class="boot-name">DeepSeek</div>
-  <div class="boot-tip">DS HARNESS</div>
 </div>
 
 <!-- ===== 遮罩 / 抽屉 ===== -->
@@ -69,10 +86,13 @@
   </div>
   <div class="drawer-list" id="sessionList"></div>
   <div class="drawer-foot">
+    <button class="drawer-item" id="btnDocsRow">
+      <svg class="ic"><use href="#i-book"/></svg><span>文档库</span><span class="dcount" id="docCount"></span>
+    </button>
     <button class="drawer-item" id="btnSettingsRow">
       <svg class="ic"><use href="#i-settings"/></svg><span>设置</span>
     </button>
-    <div class="drawer-ver" id="drawerVer">DS Harness 2.3 · 非官方客户端</div>
+    <div class="drawer-ver" id="drawerVer">DS Harness 3.2.7 · 非官方客户端</div>
   </div>
 </aside>
 
@@ -92,22 +112,7 @@
   <section id="home">
     <div class="home-inner">
       <div class="home-logo">
-        <svg viewBox="0 0 120 120" aria-hidden="true">
-          <defs>
-            <linearGradient id="wg2" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#6E8BFF"/><stop offset="1" stop-color="#3A57E8"/>
-            </linearGradient>
-          </defs>
-          <path d="M88 62c8-10 15-15 22-15-4 5-6 10-6 16-5-2-11-2-16-1Z" fill="#4D6BFE"/>
-          <path d="M88 70c8 10 15 14 22 15-4-5-6-10-6-16-5 1-11 1-16 1Z" fill="#3D5BF0"/>
-          <ellipse cx="54" cy="66" rx="36" ry="24" fill="url(#wg2)"/>
-          <path d="M22 70c6 12 18 20 32 20 12 0 22-5 29-13-2 12-15 21-29 21-17 0-30-11-32-28Z" fill="#fff" opacity=".18"/>
-          <path d="M50 88c-2 6-7 10-13 12 5 2 11 1 15-2" fill="#3D5BF0" opacity=".55"/>
-          <circle cx="36" cy="62" r="4.6" fill="#fff"/><circle cx="37.6" cy="62" r="2" fill="#16265E"/>
-          <path d="M26 72c3 2 6 3 9 2" fill="none" stroke="#2A3F9E" stroke-width="2" stroke-linecap="round" opacity=".5"/>
-          <path d="M58 42c0-7 3-12 9-14-2 5-2 10 0 13" fill="none" stroke="#A9BBFF" stroke-width="3" stroke-linecap="round"/>
-          <circle cx="58" cy="22" r="3" fill="#A9BBFF"/><circle cx="68" cy="15" r="2.2" fill="#A9BBFF" opacity=".8"/>
-        </svg>
+        <svg viewBox="0 0 64 64" aria-hidden="true"><use href="#i-whale"/></svg>
       </div>
       <h1>嗨，我是 DeepSeek</h1>
       <p class="lead">我可以帮你写代码、读文件、写作各种创意内容，请把你的任务交给我吧~</p>
@@ -120,9 +125,10 @@
     </div>
   </section>
 
-  <section id="chat"></section>
+  <section id="chat" aria-label="对话内容"></section>
 
   <div id="composer">
+    <div class="slashmenu" id="slashMenu" aria-label="快捷指令菜单"></div>
     <div class="composer-box" id="cbox">
       <div class="attachments" id="attachments"></div>
       <div class="inputline">
@@ -130,11 +136,13 @@
       </div>
       <div class="toolbar">
         <button class="tbtn" id="btnAttach" aria-label="上传文件"><svg class="ic"><use href="#i-attach"/></svg></button>
-        <button class="pill" id="tglWeb"><svg class="ic"><use href="#i-globe"/></svg><span>联网搜索</span></button>
+        <button class="tbtn" id="btnMic" aria-label="语音输入"><svg class="ic"><use href="#i-mic"/></svg></button>
+        <button class="pill" id="tglDoc"><svg class="ic"><use href="#i-book"/></svg><span>文档</span></button>
         <div class="grow"></div>
         <button class="sendbtn" id="btnSend" aria-label="发送"><svg class="ic"><use href="#i-send"/></svg></button>
       </div>
     </div>
+    <div class="queuebar" id="queueBar"></div>
     <div class="hintline">内容由 AI 生成，请仔细甄别</div>
   </div>
 </main>
@@ -153,7 +161,7 @@
       <span class="picktxt"><b>选择文件</b><small>txt / md / docx / xlsx / pptx / pdf</small></span>
       <svg class="ic chev"><use href="#i-arrow"/></svg>
     </button>
-    <div class="sheet-note">文件内容会随本次提问一起发送，超出长度会自动截断。</div>
+    <div class="sheet-note">文件正文只存在本机，提问时按需摘录发送；超出长度会自动截断。</div>
   </div>
 </div>
 
@@ -187,29 +195,38 @@
     </div>
     <div class="modelchips" id="modelChips"></div>
     <div class="balance" id="balanceBox"></div>
+    <div class="balance" id="usageBox"></div>
 
     <div class="sect">联网搜索</div>
     <div class="field"><label>搜索服务</label>
-      <select id="fSearchProvider">
-        <option value="auto">自动（必应 / 百度 / 搜狗 / 360）</option>
-        <option value="tavily">Tavily API</option>
-        <option value="serper">Serper.dev</option>
-        <option value="bing">Bing Web Search API</option>
-      </select>
-      <div class="hint">内置搜索需要手机能直连这些站点；若经常失败，建议填写 Tavily 或 Serper 的 Key。</div>
+      <div class="hint" style="margin:0">固定使用 <b>DeepSeek 官方搜索接口</b>（<code>/v1/tools/search</code> + <code>/v1/tools/fetch</code>），按成功请求计费；不再抓取第三方搜索引擎。</div>
     </div>
-    <div class="field" id="searchKeyField"><label>搜索 API Key</label>
-      <input id="fSearchKey" type="password" placeholder="使用内置搜索时可留空" spellcheck="false">
+    <div class="field" id="searchKeyField" style="display:none"><label>搜索 API Key</label>
+      <input id="fSearchKey" type="password" placeholder="已统一使用上面的 API Key" spellcheck="false">
+    </div>
+    <div class="field" style="display:none"><label>搜索服务</label>
+      <select id="fSearchProvider">
+        <option value="auto">官方搜索</option>
+      </select>
     </div>
     <div class="field"><label>读取网页正文</label>
-      <label class="switchrow"><input type="checkbox" id="fFetchPages"><span>抓取排名靠前网页的正文，回答更准确（慢一些）</span></label>
+      <label class="switchrow"><input type="checkbox" id="fFetchPages"><span>让官方搜索顺带返回网页正文（更准，上下文更长）</span></label>
     </div>
     <div class="field"><label>参考网页数</label>
       <select id="fSearchPages">
-        <option value="4">4 个</option>
-        <option value="8" selected>8 个</option>
-        <option value="12">12 个</option>
+        <option value="10">10 个</option>
+        <option value="20" selected>20 个</option>
+        <option value="30">30 个</option>
+        <option value="50">50 个（上限）</option>
       </select>
+    </div>
+    <div class="field"><label>并行会话数</label>
+      <select id="fParallel">
+        <option value="1">1 个（只允许一个会话生成）</option>
+        <option value="3" selected>3 个（推荐）</option>
+        <option value="5">5 个（最多，机型弱时可能发热）</option>
+      </select>
+      <div class="hint">允许同时生成的会话数量；超出时新消息会自动进入该会话的排队。后台会话的检索与输出不会因为切走而中断。</div>
     </div>
     <div class="field"><label>智能联网</label>
       <label class="switchrow"><input type="checkbox" id="fSmart"><span>由模型自己决定要不要搜、搜什么、看哪些网页（关闭则用固定流程）</span></label>
@@ -229,6 +246,14 @@
         <option value="dark">深色</option>
       </select>
     </div>
+    <div class="field"><label>字号</label>
+      <select id="fFont">
+        <option value="90">小（90%）</option>
+        <option value="100">标准（100%）</option>
+        <option value="110">大（110%）</option>
+        <option value="120">特大（120%）</option>
+      </select>
+    </div>
     <div class="field"><label>上下文</label>
       <select id="fMax">
         <option value="0">全部条数</option>
@@ -243,13 +268,48 @@
     <div class="field"><label>系统提示词（可留空）</label>
       <textarea id="fSys" rows="3" placeholder="例如：你是一名严谨的技术助手"></textarea>
     </div>
+    <div class="field"><label>单手模式</label>
+      <label class="switchrow"><input type="checkbox" id="fOneHand"><span>显示悬浮快捷球（新建 / 回到底部 / 关闭单手模式）</span></label>
+    </div>
+    <div class="field"><label>配置预设（Profile）</label>
+      <div class="row" id="profileRow" aria-label="配置预设列表"></div>
+      <button class="btn" id="btnProfileSave" aria-label="保存当前配置为预设">＋ 保存当前配置为预设</button>
+      <div class="hint">保存当前模型 / 系统提示 / 温度等，点已保存的预设可一键切换。</div>
+    </div>
+    <div class="field"><label>提示词库</label>
+      <div class="row" id="promptRow" aria-label="提示词库列表"></div>
+      <button class="btn" id="btnPromptSave" aria-label="保存当前输入框为提示词">＋ 保存当前输入框为提示词</button>
+      <div class="hint">点已保存的提示词可把它插入输入框；在输入框里打 / 可呼出快捷指令。</div>
+    </div>
 
     <div class="sect">数据</div>
+    <div class="field"><label>文档库缓存上限</label>
+      <select id="fCache">
+        <option value="0">不限制</option>
+        <option value="300">300 MB</option>
+        <option value="500">500 MB</option>
+        <option value="1024">1 GB</option>
+      </select>
+      <div class="hint">超过上限时在文档库顶部提醒；可长按条目删除，或在文档库里点「清理」。</div>
+    </div>
     <div class="row">
       <button class="btn" id="btnExport">导出全部会话</button>
       <button class="btn danger" id="btnClearAll">清空所有会话</button>
     </div>
-    <div class="about" id="aboutVer">v2.3 · 会话与密钥只保存在本机<br>非官方客户端，仅用于连接你自己的 API</div>
+    <div class="row">
+      <button class="btn" id="btnBackupExport" aria-label="导出加密备份">导出加密备份</button>
+      <button class="btn" id="btnBackupImport" aria-label="恢复加密备份">恢复备份</button>
+    </div>
+    <div class="hint">备份只包含会话、设置（不含任何密钥）、文档知识集、预设与提示词；密码不会保存或回显。</div>
+    <div class="sect">诊断</div>
+    <div class="row">
+      <button class="btn" id="btnLogShow">查看日志</button>
+      <button class="btn" id="btnLogCopy">复制</button>
+      <button class="btn" id="btnLogExport">导出</button>
+      <button class="btn danger" id="btnLogClear">清空</button>
+    </div>
+    <pre class="logbox" id="logBox"></pre>
+<div class="about" id="aboutVer">v3.2.7 · 会话与密钥只保存在本机<br>非官方客户端，仅用于连接你自己的 API</div>
 
     <div class="sheet-actions">
       <button class="btn pri block" id="btnSaveCfg">保存设置</button>
@@ -293,6 +353,9 @@
       <span class="pickico"><svg class="ic"><use href="#i-trash"/></svg></span>
       <span class="picktxt"><b>删除对话</b></span>
     </button>
+
+    <div class="sect">历史分支</div>
+    <div id="sessBranches" aria-label="历史分支列表"></div>
   </div>
 </div>
 
@@ -309,8 +372,80 @@
   </div>
 </div>
 
-<!-- ===== 图片预览 ===== -->
-<div class="lightbox" id="lightbox"><img id="lightboxImg" alt="图片预览"><button class="lb-close" id="lbClose">✕</button></div>
+<!-- ===== 文档库 ===== -->
+<div class="sheet" id="sheetDocs">
+  <div class="sheet-body tall">
+    <div class="sheet-head"><h3>文档库</h3><button class="closebtn" data-close="sheetDocs"><svg class="ic"><use href="#i-close"/></svg></button></div>
+    <div class="row" style="margin-top:2px">
+      <button class="btn pri" id="btnDocImport">导入文档</button>
+      <button class="btn" id="btnDocOpenChat">用文档提问</button>
+      <button class="btn danger" id="btnDocClear">清理</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnDocShare" aria-label="分享文档原件">分享原件</button>
+      <button class="btn" id="btnDocCompare" aria-label="切换跨文档对比">跨文档对比</button>
+    </div>
+    <div class="docprog" id="docProg" role="status" aria-live="polite"></div>
+    <div class="docsearch">
+      <input id="docQ" placeholder="在文档库里全文搜索…" spellcheck="false" autocomplete="off">
+      <button class="btn" id="btnDocSearch">搜索</button>
+    </div>
+    <div class="docres" id="docRes"></div>
+    <div class="dtagfilters" id="docTagFilters" aria-label="按标签筛选"></div>
+    <div class="doclist" id="docList"></div>
+    <div class="docfoot" id="docFoot" role="status" aria-live="polite"></div>
+    <div class="docnote-hint">导入 PDF / docx / xlsx / pptx / txt。正文只存在本机，提问时只把命中的片段发给模型。</div>
+  </div>
+</div>
+
+<!-- ===== 文档阅读器 ===== -->
+<div class="sheet" id="sheetReader">
+  <div class="sheet-body tall reader">
+    <div class="sheet-head"><h3 id="rdTitle">文档</h3><button class="closebtn" data-close="sheetReader"><svg class="ic"><use href="#i-close"/></svg></button></div>
+    <div class="rdbar">
+      <button class="rbtn" id="rdPrev" aria-label="上一页"><svg class="ic"><use href="#i-back"/></svg></button>
+      <input id="rdPage" class="rdpage" inputmode="numeric" value="1">
+      <span class="rdtotal" id="rdTotal">/ 1</span>
+      <button class="rbtn" id="rdNext" aria-label="下一页"><svg class="ic"><use href="#i-arrow"/></svg></button>
+      <div class="grow"></div>
+      <button class="rbtn" id="rdSumBtn">摘要</button>
+      <button class="rbtn" id="rdOutlineBtn">目录</button>
+      <button class="rbtn" id="rdFontBtn">A+</button>
+    </div>
+    <div class="rdoutline" id="rdOutlineBox"></div>
+    <div class="rdsummary" id="rdSummary">
+      <div class="sh">全文摘要</div>
+      <div class="sb" id="rdSumText"></div>
+      <div class="sf"><button id="rdSumRedo">重新生成</button></div>
+    </div>
+    <div class="rdbody md" id="rdBody"></div>
+    <div class="rdnotes" id="rdNotes"></div>
+    <div class="rdfoot">
+      <button class="rbtn" id="rdAsk">就这段提问</button>
+      <button class="rbtn" id="rdHighlight"><svg class="ic"><use href="#i-pen"/></svg>高亮</button>
+      <button class="rbtn" id="rdAnnotate">批注</button>
+      <button class="rbtn" id="rdShare">分享原件</button>
+      <button class="rbtn" id="rdExport">导出 MD</button>
+      <button class="rbtn" id="rdExportDocx">导出 Word</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 引用预览卡（F-25） ===== -->
+<div class="sheet center" id="sheetCite">
+  <div class="ask citecard" role="dialog" aria-label="引用来源预览">
+    <span class="cite-badge">1</span>
+    <div class="ask-title">来源</div>
+    <div class="cite-host"></div>
+    <div class="cite-snip"></div>
+    <div class="ask-actions">
+      <button class="btn" data-close="sheetCite" aria-label="关闭引用预览">关闭</button>
+      <button class="btn pri" id="citeOpen" aria-label="打开原网页">打开原网页</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 图片预览 ===== --><div class="lightbox" id="lightbox"><img id="lightboxImg" alt="图片预览"><button class="lb-close" id="lbClose">✕</button></div>
 
 <!-- ===== 文件预览 ===== -->
 <div class="sheet" id="sheetDoc">
@@ -318,11 +453,21 @@
     <div class="sheet-head"><h3 id="docTitle">文件</h3><button class="closebtn" data-close="sheetDoc"><svg class="ic"><use href="#i-close"/></svg></button></div>
     <div class="doc-meta" id="docMeta"></div>
     <pre class="doc-pre" id="docBody"></pre>
-    <div class="sheet-actions"><button class="btn pri block" id="btnDocCopy">复制全文</button></div>
+    <div class="sheet-actions">
+      <button class="btn pri block" id="btnDocCopy">复制全文</button>
+      <button class="btn block" id="btnShareText" aria-label="以文本分享文件内容">以文本分享</button>
+    </div>
   </div>
 </div>
 
-<div id="toast"></div>
+<!-- ===== 单手模式悬浮球（F-35） ===== -->
+<div class="fab" id="fab" role="group" aria-label="单手快捷操作">
+  <button class="fab-item" data-act="new" aria-label="新建对话">＋</button>
+  <button class="fab-item" data-act="bottom" aria-label="回到底部">↓</button>
+  <button class="fab-item" data-act="off" aria-label="关闭单手模式">✕</button>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="pickerLoad" class="pickerload"><span class="spinner"></span>正在读取文件…</div>
 
 <script src="app.js"></script>

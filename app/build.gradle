@@ -10,8 +10,8 @@ android {
         applicationId "com.ds.harness"
         minSdk 23
         targetSdk 35
-        versionCode 33
-        versionName "2.3"
+        versionCode 60
+        versionName "3.2.7"
     }
 
     // Fixed local keystore so the APK can be sideloaded directly.
@@ -35,13 +35,13 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
     }
 
     // Keep the web assets readable from file:///android_asset/
-    aaptOptions {
-        noCompress "html", "js", "css", "json", "webmanifest"
+    androidResources {
+        noCompress += ["html", "js", "css", "json", "webmanifest"]
     }
 
     lint {

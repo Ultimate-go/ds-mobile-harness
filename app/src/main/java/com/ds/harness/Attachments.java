@@ -8,11 +8,17 @@ import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.Charset;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TimeZone;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -52,6 +58,11 @@ final class Attachments {
     /* ================= 入口 ================= */
 
     static Result read(Context ctx, Uri uri) {
+        return read(ctx, uri, MAX_CHARS);
+    }
+
+    /** maxChars：入库时的字符上限（文档库导入用比聊天附件更大的值） */
+    static Result read(Context ctx, Uri uri, int maxChars) {
         Result r = new Result();
         ContentResolver cr = ctx.getContentResolver();
 
@@ -95,9 +106,9 @@ final class Attachments {
                 if (zip.docx != null) {
                     r.kind = "docx";
                     text = docxText(zip.docx);
-                } else if (!zip.sheets.isEmpty()) {
+                } else if (!zip.sheetFiles.isEmpty()) {
                     r.kind = "xlsx";
-                    text = xlsxText(zip.shared, zip.sheets);
+                    text = xlsxText(zip);
                 } else if (!zip.slides.isEmpty()) {
                     r.kind = "pptx";
                     text = pptxText(zip.slides);
@@ -126,8 +137,9 @@ final class Attachments {
         text = clean(text);
         if (text.trim().length() == 0) { r.error = "文件里没有文字"; return r; }
         r.chars = text.length();
-        if (text.length() > MAX_CHARS) {
-            r.text = text.substring(0, MAX_CHARS);
+        if (maxChars <= 0) maxChars = MAX_CHARS;
+        if (text.length() > maxChars) {
+            r.text = text.substring(0, maxChars);
             r.truncated = true;
         } else {
             r.text = text;
@@ -221,7 +233,10 @@ final class Attachments {
     private static final class ZipR {
         String docx;
         String shared;
-        final List<String> sheets = new ArrayList<String>();
+        String workbook;
+        String wbRels;
+        String styles;
+        final TreeMap<String, String> sheetFiles = new TreeMap<String, String>();
         final TreeMap<Integer, String> slides = new TreeMap<Integer, String>();
     }
 
@@ -239,6 +254,9 @@ final class Attachments {
                 String name = e.getName();
                 boolean want = "word/document.xml".equals(name)
                         || "xl/sharedStrings.xml".equals(name)
+                        || "xl/workbook.xml".equals(name)
+                        || "xl/styles.xml".equals(name)
+                        || "xl/_rels/workbook.xml.rels".equals(name)
                         || (name.startsWith("xl/worksheets/sheet") && name.endsWith(".xml"))
                         || (name.startsWith("ppt/slides/slide") && name.endsWith(".xml"));
                 if (!want) { zis.closeEntry(); continue; }
@@ -249,8 +267,14 @@ final class Attachments {
                     out.docx = xml;
                 } else if ("xl/sharedStrings.xml".equals(name)) {
                     out.shared = xml;
+                } else if ("xl/workbook.xml".equals(name)) {
+                    out.workbook = xml;
+                } else if ("xl/_rels/workbook.xml.rels".equals(name)) {
+                    out.wbRels = xml;
+                } else if ("xl/styles.xml".equals(name)) {
+                    out.styles = xml;
                 } else if (name.startsWith("xl/worksheets/")) {
-                    if (out.sheets.size() < 4) out.sheets.add(xml);
+                    if (out.sheetFiles.size() < 8) out.sheetFiles.put(name, xml);
                 } else {
                     int n = numOf(name);
                     if (out.slides.size() < 40) out.slides.put(n, xml);
@@ -290,24 +314,126 @@ final class Attachments {
     }
 
     private static String docxText(String xml) {
-        String s = xml;
-        s = s.replaceAll("(?i)<w:tab[^>]*/>", "\t");
-        s = s.replaceAll("(?i)<w:br[^>]*/>", "\n");
-        s = s.replace("</w:p>", "\n");
-        s = s.replaceAll("<[^>]+>", "");
-        return unescapeXml(s);
+        StringBuilder out = new StringBuilder();
+        Matcher m = Pattern.compile("<w:(p|tbl)[ >].*?</w:\\1>", Pattern.DOTALL).matcher(xml);
+        int guard = 0;
+        while (m.find() && guard++ < 20000) {
+            if ("tbl".equals(m.group(1))) {
+                out.append(docxTable(m.group())).append('\n');
+            } else {
+                String line = docxPara(m.group());
+                if (line.length() > 0) out.append(line).append('\n');
+            }
+            if (out.length() > 50000) break;
+        }
+        if (out.length() == 0) {
+            String s = xml.replaceAll("(?i)<w:tab[^>]*/>", "\t")
+                    .replaceAll("(?i)<w:br[^>]*/>", "\n")
+                    .replace("</w:p>", "\n")
+                    .replaceAll("<[^>]+>", "");
+            return unescapeXml(s);
+        }
+        return out.toString();
     }
 
-    private static String xlsxText(String sharedXml, List<String> sheets) {
-        List<String> shared = new ArrayList<String>();
-        if (sharedXml != null) {
-            Matcher si = Pattern.compile("<si[ >].*?</si>", Pattern.DOTALL).matcher(sharedXml);
-            while (si.find()) {
-                String inner = si.group();
+    /** 段落：识别 HeadingN / Title / 项目符号，只取 w:t 文本 */
+    private static String docxPara(String seg) {
+        String style = "";
+        Matcher st = Pattern.compile("<w:pStyle[^>]*w:val=\"([^\"]+)\"").matcher(seg);
+        if (st.find()) style = st.group(1);
+        boolean list = seg.contains("<w:numPr");
+        String body = seg.replaceAll("(?i)<w:tab[^>]*/>", "\t")
+                .replaceAll("(?i)<w:br[^>]*/>", "\n");
+        StringBuilder sb = new StringBuilder();
+        Matcher tm = Pattern.compile("<w:t(?: [^>]*)?>(.*?)</w:t>", Pattern.DOTALL).matcher(body);
+        while (tm.find()) sb.append(unescapeXml(tm.group(1)));
+        String text = sb.toString().trim();
+        if (text.length() == 0) return "";
+        if (style.startsWith("Heading")) {
+            int lv = 1;
+            try { lv = Integer.parseInt(style.replaceAll("[^0-9]", "")); } catch (Exception ignored) { }
+            StringBuilder h = new StringBuilder();
+            for (int i = 0; i < Math.min(6, Math.max(1, lv)); i++) h.append('#');
+            return h + " " + text;
+        }
+        if (style.startsWith("Title")) return "# " + text;
+        if (list) return "- " + text;
+        return text;
+    }
+
+    /** 表格：转成 Markdown 管道表，合并单元格标注（合并） */
+    private static String docxTable(String seg) {
+        StringBuilder out = new StringBuilder();
+        Matcher rm = Pattern.compile("<w:tr[ >].*?</w:tr>", Pattern.DOTALL).matcher(seg);
+        int rows = 0;
+        while (rm.find() && rows++ < 200) {
+            StringBuilder line = new StringBuilder("|");
+            Matcher cm = Pattern.compile("<w:tc[ >].*?</w:tc>", Pattern.DOTALL).matcher(rm.group());
+            int cols = 0;
+            while (cm.find() && cols++ < 30) {
+                String cell = cm.group();
+                boolean span = cell.contains("<w:gridSpan") || cell.contains("<w:vMerge");
                 StringBuilder sb = new StringBuilder();
-                Matcher t = Pattern.compile("<t[^>]*>(.*?)</t>", Pattern.DOTALL).matcher(inner);
+                Matcher tm = Pattern.compile("<w:t(?: [^>]*)?>(.*?)</w:t>", Pattern.DOTALL).matcher(cell);
+                while (tm.find()) sb.append(unescapeXml(tm.group(1)));
+                String v = sb.toString().replace("\n", " ").trim();
+                if (span) v += "（合并）";
+                line.append(' ').append(v).append(" |");
+            }
+            out.append(line).append('\n');
+        }
+        return out.toString();
+    }
+
+    private static String xlsxText(ZipR zip) {
+        List<String> shared = new ArrayList<String>();
+        if (zip.shared != null) {
+            Matcher si = Pattern.compile("<si[ >].*?</si>", Pattern.DOTALL).matcher(zip.shared);
+            while (si.find()) {
+                StringBuilder sb = new StringBuilder();
+                Matcher t = Pattern.compile("<t[^>]*>(.*?)</t>", Pattern.DOTALL).matcher(si.group());
                 while (t.find()) sb.append(unescapeXml(t.group(1)));
                 shared.add(sb.toString());
+            }
+        }
+
+        // 日期/时间样式（F-18）：cellXfs 里 numFmtId 指向日期格式的索引
+        Set<Integer> dateStyles = dateStyles(zip.styles);
+
+        // rId -> xl/worksheets/xxx.xml
+        Map<String, String> ridTarget = new HashMap<String, String>();
+        if (zip.wbRels != null) {
+            Matcher r = Pattern.compile("<Relationship[^>]*>").matcher(zip.wbRels);
+            while (r.find()) {
+                String tag = r.group();
+                String id = attr(tag, "Id");
+                String tgt = attr(tag, "Target");
+                if (id == null || tgt == null) continue;
+                tgt = tgt.replace('\\', '/');
+                String path = tgt.startsWith("/") ? tgt.substring(1)
+                        : (tgt.startsWith("xl/") ? tgt : "xl/" + tgt);
+                ridTarget.put(id, path);
+            }
+        }
+        // 工作簿里的表顺序与名字
+        List<String[]> order = new ArrayList<String[]>();
+        if (zip.workbook != null) {
+            Matcher s = Pattern.compile("<sheet[^>]*>").matcher(zip.workbook);
+            while (s.find()) {
+                String tag = s.group();
+                String nm = attr(tag, "name");
+                String rid = attr(tag, "r:id");
+                if (rid == null) rid = attr(tag, "id");
+                String path = rid == null ? null : ridTarget.get(rid);
+                if (path != null && zip.sheetFiles.containsKey(path)) {
+                    order.add(new String[]{nm == null ? "Sheet" : unescapeXml(nm), path});
+                }
+            }
+        }
+        if (order.isEmpty()) {
+            int i = 0;
+            for (String k : zip.sheetFiles.keySet()) {
+                order.add(new String[]{"工作表" + (++i), k});
             }
         }
 
@@ -317,72 +443,218 @@ final class Attachments {
         Pattern vP = Pattern.compile("<v[^>]*>(.*?)</v>", Pattern.DOTALL);
         Pattern isP = Pattern.compile("<is[^>]*>(.*?)</is>", Pattern.DOTALL);
 
-        for (int s = 0; s < sheets.size(); s++) {
-            out.append("【工作表 ").append(s + 1).append("】\n");
-            Matcher rm = rowP.matcher(sheets.get(s));
+        for (String[] sh : order) {
+            String xml = zip.sheetFiles.get(sh[1]);
+            if (xml == null) continue;
+            int merged = 0;
+            Matcher mg = Pattern.compile("<mergeCell ").matcher(xml);
+            while (mg.find()) merged++;
+            out.append("## 工作表：").append(sh[0])
+                    .append(merged > 0 ? "（合并单元格 " + merged + " 处）" : "")
+                    .append('\n');
+            Matcher rm = rowP.matcher(xml);
             int rows = 0;
             while (rm.find() && rows < 800) {
                 rows++;
+                TreeMap<Integer, String> cells = new TreeMap<Integer, String>();
                 Matcher cm = cellP.matcher(rm.group(1));
-                StringBuilder line = new StringBuilder();
                 while (cm.find()) {
                     String attrs = cm.group(1);
                     String inner = cm.group(2);
+                    String ref = attr(attrs, "r");
+                    int col = ref == null ? cells.size() + 1 : colIndex(ref);
+                    int styleIdx = -1;
+                    String sAttr = attr(attrs, "s");
+                    if (sAttr != null) {
+                        try { styleIdx = Integer.parseInt(sAttr.trim()); } catch (Exception ignored) {}
+                    }
                     String val = "";
                     if (inner.replaceAll("\\s", "").length() > 0) {
                         boolean isStr = attrs.contains("t=\"s\"") || attrs.contains("t='s'");
+                        boolean inline = attrs.contains("t=\"inlineStr\"") || attrs.contains("t='inlineStr'");
                         if (isStr) {
                             Matcher vm = vP.matcher(inner);
                             if (vm.find()) {
                                 try {
                                     int idx = (int) Double.parseDouble(vm.group(1).trim());
                                     if (idx >= 0 && idx < shared.size()) val = shared.get(idx);
-                                } catch (Exception ignored) {}
+                                } catch (Exception ignored) { }
                             }
-                        } else {
+                        } else if (inline) {
                             Matcher ism = isP.matcher(inner);
                             if (ism.find()) {
                                 Matcher t = Pattern.compile("<t[^>]*>(.*?)</t>", Pattern.DOTALL)
                                         .matcher(ism.group(1));
                                 while (t.find()) val += unescapeXml(t.group(1));
                             }
-                            if (val.length() == 0) {
-                                Matcher vm = vP.matcher(inner);
-                                if (vm.find()) val = unescapeXml(vm.group(1));
-                            }
+                        } else {
+                            Matcher vm = vP.matcher(inner);
+                            if (vm.find()) val = unescapeXml(vm.group(1));
+                            else if (inner.contains("<f")) val = "[公式]";
                         }
                     }
-                    if (val.trim().length() > 0) {
-                        if (line.length() > 0) line.append(" | ");
-                        line.append(val.trim());
+                    val = val.replace("\n", " ").trim();
+                    // 45292 → 2024-01-01（只看带日期样式的数字单元格）
+                    if (val.length() > 0 && val.matches("-?\\d+(?:\\.\\d+)?")
+                            && dateStyles.contains(Integer.valueOf(styleIdx))) {
+                        try { val = fmtExcelDate(Double.parseDouble(val)); } catch (Exception ignored) {}
                     }
+                    if (val.length() > 0) cells.put(col, val);
                 }
-                if (line.length() > 0) out.append(line).append('\n');
-                if (out.length() > 40000) break;
+                if (!cells.isEmpty()) {
+                    StringBuilder line = new StringBuilder();
+                    int last = cells.lastKey();
+                    for (int c = 1; c <= Math.min(last, 60); c++) {
+                        if (c > 1) line.append('\t');
+                        String v = cells.get(c);
+                        line.append(v == null ? "" : v);
+                    }
+                    out.append(line).append('\n');
+                }
+                if (out.length() > 50000) break;
             }
             out.append('\n');
-            if (out.length() > 40000) break;
+            if (out.length() > 50000) break;
         }
         return out.toString();
     }
 
+    /** 从 styles.xml 里挑出“日期/时间”样式索引 */
+    private static Set<Integer> dateStyles(String stylesXml) {
+        Set<Integer> out = new HashSet<Integer>();
+        if (stylesXml == null || stylesXml.length() == 0) return out;
+        Map<Integer, Boolean> custom = new HashMap<Integer, Boolean>();
+        try {
+            Matcher nf = Pattern.compile("<numFmt[^>]*numFmtId=\"(\\d+)\"[^>]*formatCode=\"([^\"]*)\"")
+                    .matcher(stylesXml);
+            while (nf.find()) {
+                try {
+                    custom.put(Integer.parseInt(nf.group(1)),
+                            Boolean.valueOf(isDateFormatCode(unescapeXml(nf.group(2)))));
+                } catch (Exception ignored) {
+                }
+            }
+            Matcher cx = Pattern.compile("<cellXfs[^>]*>(.*?)</cellXfs>", Pattern.DOTALL).matcher(stylesXml);
+            if (!cx.find()) return out;
+            Matcher xf = Pattern.compile("<xf\\b[^>]*>").matcher(cx.group(1));
+            int idx = 0;
+            while (xf.find()) {
+                int id = -1;
+                Matcher mid = Pattern.compile("numFmtId=\"(\\d+)\"").matcher(xf.group());
+                if (mid.find()) {
+                    try { id = Integer.parseInt(mid.group(1)); } catch (Exception ignored) {}
+                }
+                Boolean c = custom.get(Integer.valueOf(id));
+                boolean date = c != null ? c.booleanValue() : isBuiltinDateFmt(id);
+                if (date) out.add(Integer.valueOf(idx));
+                idx++;
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private static boolean isBuiltinDateFmt(int id) {
+        return (id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47);
+    }
+
+    /** 自定义格式串里出现 y/m/d/h/s（去掉引号与方括号内容）就算日期 */
+    private static boolean isDateFormatCode(String code) {
+        if (code == null) return false;
+        String s = code.replaceAll("\"[^\"]*\"", "").replaceAll("\\[[^\\]]*\\]", "");
+        s = s.toLowerCase(Locale.ROOT);
+        return s.matches(".*[ymdhs].*");
+    }
+
+    /** Excel 日期序列号 → yyyy-MM-dd（带时间时 yyyy-MM-dd HH:mm） */
+    private static String fmtExcelDate(double serial) {
+        long days = (long) Math.floor(serial);
+        double frac = serial - days;
+        Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        cal.clear();
+        cal.set(1899, Calendar.DECEMBER, 30, 0, 0, 0);
+        cal.add(Calendar.DAY_OF_MONTH, (int) days);
+        long ms = cal.getTimeInMillis() + Math.round(frac * 86400000.0);
+        SimpleDateFormat f = new SimpleDateFormat(frac > 1e-6 ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd", Locale.US);
+        f.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return f.format(new Date(ms));
+    }
+
+    private static int colIndex(String ref) {
+        int n = 0;
+        for (int i = 0; i < ref.length(); i++) {
+            char c = Character.toUpperCase(ref.charAt(i));
+            if (c >= 'A' && c <= 'Z') n = n * 26 + (c - 'A' + 1);
+            else break;
+        }
+        return n <= 0 ? 1 : n;
+    }
+
+    private static String attr(String tag, String name) {
+        Matcher m = Pattern.compile("\\b" + Pattern.quote(name) + "\\s*=\\s*\"([^\"]*)\"").matcher(tag);
+        return m.find() ? m.group(1) : null;
+    }
+
     private static String pptxText(TreeMap<Integer, String> slides) {
         StringBuilder out = new StringBuilder();
-        Pattern pP = Pattern.compile("<a:p[ >].*?</a:p>", Pattern.DOTALL);
-        Pattern tP = Pattern.compile("<a:t[^>]*>(.*?)</a:t>", Pattern.DOTALL);
         int n = 0;
         for (Map.Entry<Integer, String> e : slides.entrySet()) {
             n++;
-            out.append("【第 ").append(n).append(" 页】\n");
-            Matcher pm = pP.matcher(e.getValue());
-            while (pm.find() && out.length() < 40000) {
-                String para = pm.group();
+            String xml = e.getValue();
+            String title = slideTitle(xml);
+            out.append("## 第 ").append(n).append(" 页")
+                    .append(title.length() > 0 ? "：" + title : "").append('\n');
+            Matcher tb = Pattern.compile("<a:tbl>.*?</a:tbl>", Pattern.DOTALL).matcher(xml);
+            int tc = 0;
+            while (tb.find() && tc++ < 6) out.append(pptxTable(tb.group())).append('\n');
+            String noTbl = xml.replaceAll("(?s)<a:tbl>.*?</a:tbl>", " ");
+            Matcher pm = Pattern.compile("<a:p[ >].*?</a:p>", Pattern.DOTALL).matcher(noTbl);
+            boolean titleSkipped = title.length() == 0;
+            while (pm.find()) {
                 StringBuilder line = new StringBuilder();
-                Matcher tm = tP.matcher(para);
+                Matcher tm = Pattern.compile("<a:t(?: [^>]*)?>(.*?)</a:t>", Pattern.DOTALL).matcher(pm.group());
                 while (tm.find()) line.append(unescapeXml(tm.group(1)));
-                if (line.length() > 0) out.append(line).append('\n');
+                String v = line.toString().trim();
+                if (v.length() == 0) continue;
+                if (!titleSkipped && v.equals(title)) { titleSkipped = true; continue; }
+                out.append(v).append('\n');
             }
             out.append('\n');
+            if (out.length() > 50000) break;
+        }
+        return out.toString();
+    }
+
+    private static String slideTitle(String xml) {
+        Matcher sp = Pattern.compile("<p:sp>.*?</p:sp>", Pattern.DOTALL).matcher(xml);
+        while (sp.find()) {
+            String seg = sp.group();
+            if (seg.contains("type=\"title\"") || seg.contains("type=\"ctrTitle\"")) {
+                StringBuilder sb = new StringBuilder();
+                Matcher t = Pattern.compile("<a:t(?: [^>]*)?>(.*?)</a:t>", Pattern.DOTALL).matcher(seg);
+                while (t.find()) sb.append(unescapeXml(t.group(1)));
+                String v = sb.toString().trim().replace("\n", " ");
+                if (v.length() > 0) return v.length() > 40 ? v.substring(0, 40) : v;
+            }
+        }
+        return "";
+    }
+
+    private static String pptxTable(String seg) {
+        StringBuilder out = new StringBuilder();
+        Matcher rm = Pattern.compile("<a:tr[ >].*?</a:tr>", Pattern.DOTALL).matcher(seg);
+        int rows = 0;
+        while (rm.find() && rows++ < 100) {
+            StringBuilder line = new StringBuilder("|");
+            Matcher cm = Pattern.compile("<a:tc[ >].*?</a:tc>", Pattern.DOTALL).matcher(rm.group());
+            int cols = 0;
+            while (cm.find() && cols++ < 20) {
+                StringBuilder sb = new StringBuilder();
+                Matcher tm = Pattern.compile("<a:t(?: [^>]*)?>(.*?)</a:t>", Pattern.DOTALL).matcher(cm.group());
+                while (tm.find()) sb.append(unescapeXml(tm.group(1)));
+                line.append(' ').append(sb.toString().replace("\n", " ").trim()).append(" |");
+            }
+            out.append(line).append('\n');
         }
         return out.toString();
     }
@@ -437,8 +709,40 @@ final class Attachments {
             objs.put(num, raw.substring(mo.end(), end));
         }
 
-        // 2. 字体对象：读出 ToUnicode 映射和编码字节宽度
-        Map<Integer, PdfFont> fonts = new HashMap<>();
+        // 2/3. 字体表（ToUnicode 映射 + 资源名字映射），与 pdfPages 共用
+        Fonts fonts = buildFonts(raw, objs);
+        Map<String, PdfFont> named = fonts.named;
+        PdfFont merged = fonts.merged;
+
+        // 4. 逐个内容流提取文字
+        StringBuilder out = new StringBuilder();
+        int pages = 0;
+        for (Map.Entry<Integer, String> e : objs.entrySet()) {
+            if (out.length() > 200000 || pages > 300) break;
+            String body = e.getValue();
+            if (body == null) continue;
+            if (body.contains("/Subtype") && body.contains("/Image")) continue;
+            String content = streamOf(body);
+            if (content == null || content.indexOf("BT") < 0) continue;
+            if (content.indexOf("Tj") < 0 && content.indexOf("TJ") < 0) continue;
+            String txt = cleanPdfText(extractOps(content, named, merged));
+            if (txt.length() > 0) {
+                out.append(txt.trim()).append("\n\n");
+                pages++;
+            }
+        }
+        return out.toString();
+    }
+
+    /* ---------------- 字体表（pdfText / pdfPages 共用） ---------------- */
+
+    private static final class Fonts {
+        Map<String, PdfFont> named = new HashMap<String, PdfFont>();
+        PdfFont merged = new PdfFont();
+    }
+
+    private static Fonts buildFonts(String raw, Map<Integer, String> objs) {
+        Map<Integer, PdfFont> fonts = new HashMap<Integer, PdfFont>();
         Pattern typeFont = Pattern.compile("/Type\\s*/Font\\b");
         Pattern toUni = Pattern.compile("/ToUnicode\\s+(\\d+)\\s+\\d+\\s+R");
         for (Map.Entry<Integer, String> e : objs.entrySet()) {
@@ -467,8 +771,7 @@ final class Attachments {
             fonts.put(e.getKey(), f);
         }
 
-        // 3. 资源字典里 /F1 12 0 R 的名字 -> 字体
-        Map<String, PdfFont> named = new HashMap<>();
+        Fonts out = new Fonts();
         Matcher mf = Pattern.compile("/Font\\s*<<(.*?)>>", Pattern.DOTALL).matcher(raw);
         while (mf.find()) {
             Matcher mp = Pattern.compile("/([A-Za-z0-9#_.+-]+)\\s+(\\d+)\\s+\\d+\\s+R")
@@ -476,42 +779,146 @@ final class Attachments {
             while (mp.find()) {
                 try {
                     PdfFont f = fonts.get(Integer.parseInt(mp.group(2)));
-                    if (f != null) named.put(mp.group(1), f);
+                    if (f != null) out.named.put(mp.group(1), f);
                 } catch (Exception ignored) {
                 }
             }
         }
-        // 兜底：所有字体映射合并成一份
-        PdfFont merged = new PdfFont();
-        for (PdfFont f : fonts.values()) merged.cmap.putAll(f.cmap);
-        merged.mapped = !merged.cmap.isEmpty();
+        for (PdfFont f : fonts.values()) out.merged.cmap.putAll(f.cmap);
+        out.merged.mapped = !out.merged.cmap.isEmpty();
         boolean one = true;
-        for (String k : merged.cmap.keySet()) {
+        for (String k : out.merged.cmap.keySet()) {
             if (k.length() > 2) {
                 one = false;
                 break;
             }
         }
-        merged.chunk = one ? 1 : 2;
+        out.merged.chunk = one ? 1 : 2;
+        return out;
+    }
 
-        // 4. 逐个内容流提取文字
-        StringBuilder out = new StringBuilder();
-        int pages = 0;
+    /* ---------------- 按页面树顺序逐页提取（文档库用） ---------------- */
+
+    /**
+     * 返回每一页的文字（页序 = /Pages 的 /Kids 顺序）。
+     * 页面可能是空串（扫描页），调用方应改用页面图。
+     * 解析不出页面树时，退回 pdfText() 的结果作为单页。
+     */
+    static List<String> pdfPages(byte[] data) {
+        List<String> out = new ArrayList<String>();
+        if (data == null || data.length == 0) return out;
+        String raw = new String(data, LATIN1);
+        Map<Integer, String> objs = new HashMap<Integer, String>();
+        Matcher mo = Pattern.compile("(\\d+)\\s+\\d+\\s+obj\\b").matcher(raw);
+        int guard = 0;
+        while (mo.find() && guard++ < 4000) {
+            int num;
+            try {
+                num = Integer.parseInt(mo.group(1));
+            } catch (Exception e) {
+                continue;
+            }
+            int end = raw.indexOf("endobj", mo.end());
+            if (end < 0) end = Math.min(raw.length(), mo.end() + 300000);
+            objs.put(num, raw.substring(mo.end(), end));
+        }
+        Fonts fonts = buildFonts(raw, objs);
+        List<Integer> order = pageOrder(objs);
+        for (Integer num : order) {
+            String body = objs.get(num);
+            if (body == null) { out.add(""); continue; }
+            StringBuilder page = new StringBuilder();
+            List<Integer> contents = contentRefs(body);
+            if (contents.isEmpty()) {
+                String s = streamOf(body);
+                if (s != null && s.indexOf("BT") >= 0) {
+                    page.append(cleanPdfText(extractOps(s, fonts.named, fonts.merged)));
+                }
+            } else {
+                for (Integer cn : contents) {
+                    String s = streamOf(objs.get(cn));
+                    if (s == null || s.indexOf("BT") < 0) continue;
+                    page.append(cleanPdfText(extractOps(s, fonts.named, fonts.merged)));
+                }
+            }
+            out.add(page.toString().trim());
+        }
+        if (out.isEmpty()) {
+            String t = pdfText(data);
+            out.add(t == null ? "" : t.trim());
+        }
+        return out;
+    }
+
+    private static boolean isPageObj(String body) {
+        return Pattern.compile("/Type\\s*/Page(?!s)").matcher(body).find();
+    }
+
+    private static List<Integer> pageOrder(Map<Integer, String> objs) {
+        List<Integer> out = new ArrayList<Integer>();
+        int root = -1;
         for (Map.Entry<Integer, String> e : objs.entrySet()) {
-            if (out.length() > 200000 || pages > 300) break;
-            String body = e.getValue();
-            if (body == null) continue;
-            if (body.contains("/Subtype") && body.contains("/Image")) continue;
-            String content = streamOf(body);
-            if (content == null || content.indexOf("BT") < 0) continue;
-            if (content.indexOf("Tj") < 0 && content.indexOf("TJ") < 0) continue;
-            String txt = cleanPdfText(extractOps(content, named, merged));
-            if (txt.length() > 0) {
-                out.append(txt.trim()).append("\n\n");
-                pages++;
+            String b = e.getValue();
+            if (b == null) continue;
+            if (Pattern.compile("/Type\\s*/Pages\\b").matcher(b).find() && !b.contains("/Parent")) {
+                root = e.getKey();
+                break;
             }
         }
-        return out.toString();
+        if (root < 0) {
+            for (Map.Entry<Integer, String> e : objs.entrySet()) {
+                String b = e.getValue();
+                if (b != null && Pattern.compile("/Type\\s*/Pages\\b").matcher(b).find()) {
+                    root = e.getKey();
+                    break;
+                }
+            }
+        }
+        if (root >= 0) walkPages(objs, root, out, new HashSet<Integer>(), 0);
+        if (out.isEmpty()) {
+            TreeMap<Integer, Integer> nums = new TreeMap<Integer, Integer>();
+            for (Map.Entry<Integer, String> e : objs.entrySet()) {
+                String b = e.getValue();
+                if (b != null && isPageObj(b)) nums.put(e.getKey(), e.getKey());
+            }
+            out.addAll(nums.values());
+        }
+        return out;
+    }
+
+    private static void walkPages(Map<Integer, String> objs, int num, List<Integer> out,
+                                  Set<Integer> seen, int depth) {
+        if (depth > 12 || !seen.add(Integer.valueOf(num))) return;
+        String body = objs.get(num);
+        if (body == null) return;
+        if (isPageObj(body)) { out.add(Integer.valueOf(num)); return; }
+        Matcher k = Pattern.compile("/Kids\\s*\\[(.*?)\\]", Pattern.DOTALL).matcher(body);
+        if (!k.find()) return;
+        Matcher r = Pattern.compile("(\\d+)\\s+\\d+\\s+R").matcher(k.group(1));
+        while (r.find()) {
+            try {
+                walkPages(objs, Integer.parseInt(r.group(1)), out, seen, depth + 1);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private static List<Integer> contentRefs(String body) {
+        List<Integer> out = new ArrayList<Integer>();
+        Matcher m = Pattern.compile("/Contents\\s*(\\[(.*?)\\]|(\\d+)\\s+\\d+\\s+R)", Pattern.DOTALL)
+                .matcher(body);
+        if (!m.find()) return out;
+        if (m.group(2) != null) {
+            Matcher r = Pattern.compile("(\\d+)\\s+\\d+\\s+R").matcher(m.group(2));
+            while (r.find()) {
+                try { out.add(Integer.valueOf(Integer.parseInt(r.group(1)))); }
+                catch (Exception ignored) { }
+            }
+        } else if (m.group(3) != null) {
+            try { out.add(Integer.valueOf(Integer.parseInt(m.group(3)))); }
+            catch (Exception ignored) { }
+        }
+        return out;
     }
 
     /** 取对象里的 stream 内容（FlateDecode 解压，失败则按原样返回） */

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- F-41：桌面长按快捷方式 -->
+    <string name="shortcut_docs">文档库</string>
+    <string name="shortcut_docs_long">打开文档知识库</string>
+    <string name="shortcut_new">新对话</string>
+    <string name="shortcut_new_long">开始一个新对话</string>
+</resources>
